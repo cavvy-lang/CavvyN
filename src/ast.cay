@@ -1,0 +1,705 @@
+// CavvyN0 AST定义 - 完全对应EOL 0.1.0
+// 时间复杂度: O(1) 节点创建
+
+#include "error.cay"
+
+// 程序根节点
+public class Program {
+    public ClassDecl[] classes;
+    public int classCount;
+    
+    public Program() {
+        this.classes = new ClassDecl[100];
+        this.classCount = 0;
+    }
+    
+    public void addClass(ClassDecl classDecl) {
+        this.classes[this.classCount] = classDecl;
+        this.classCount = this.classCount + 1;
+    }
+}
+
+// 类声明
+public class ClassDecl {
+    public String name;
+    public int[] modifiers;
+    public int modifierCount;
+    public String parent;
+    public ClassMember[] members;
+    public int memberCount;
+    public SourceLocation loc;
+    
+    public ClassDecl(String name, SourceLocation loc) {
+        this.name = name;
+        this.modifiers = new int[10];
+        this.modifierCount = 0;
+        this.parent = null;
+        this.members = new ClassMember[100];
+        this.memberCount = 0;
+        this.loc = loc;
+    }
+    
+    public void addModifier(int modifier) {
+        this.modifiers[this.modifierCount] = modifier;
+        this.modifierCount = this.modifierCount + 1;
+    }
+    
+    public void addMember(ClassMember member) {
+        this.members[this.memberCount] = member;
+        this.memberCount = this.memberCount + 1;
+    }
+    
+    public boolean hasModifier(int modifier) {
+        for (int i = 0; i < this.modifierCount; i = i + 1) {
+            if (this.modifiers[i] == modifier) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+// 类成员类型标记
+public class MemberType {
+    public static final int METHOD = 1;
+    public static final int FIELD = 2;
+}
+
+// 类成员基类
+public class ClassMember {
+    public int memberType;
+    public MethodDecl method;
+    public FieldDecl field;
+    
+    public ClassMember(MethodDecl method) {
+        this.memberType = MemberType.METHOD;
+        this.method = method;
+        this.field = null;
+    }
+    
+    public ClassMember(FieldDecl field) {
+        this.memberType = MemberType.FIELD;
+        this.method = null;
+        this.field = field;
+    }
+}
+
+// 修饰符枚举
+public class Modifier {
+    public static final int PUBLIC = 1;
+    public static final int PRIVATE = 2;
+    public static final int PROTECTED = 3;
+    public static final int STATIC = 4;
+    public static final int FINAL = 5;
+    public static final int ABSTRACT = 6;
+    public static final int NATIVE = 7;
+}
+
+// 方法声明
+public class MethodDecl {
+    public String name;
+    public int[] modifiers;
+    public int modifierCount;
+    public Type returnType;
+    public ParameterInfo[] params;
+    public int paramCount;
+    public Block body;
+    public SourceLocation loc;
+    
+    public MethodDecl(String name, Type returnType, SourceLocation loc) {
+        this.name = name;
+        this.modifiers = new int[10];
+        this.modifierCount = 0;
+        this.returnType = returnType;
+        this.params = new ParameterInfo[20];
+        this.paramCount = 0;
+        this.body = null;
+        this.loc = loc;
+    }
+    
+    public void addModifier(int modifier) {
+        this.modifiers[this.modifierCount] = modifier;
+        this.modifierCount = this.modifierCount + 1;
+    }
+    
+    public void addParam(ParameterInfo param) {
+        this.params[this.paramCount] = param;
+        this.paramCount = this.paramCount + 1;
+    }
+    
+    public boolean hasModifier(int modifier) {
+        for (int i = 0; i < this.modifierCount; i = i + 1) {
+            if (this.modifiers[i] == modifier) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+// 字段声明
+public class FieldDecl {
+    public String name;
+    public Type fieldType;
+    public int[] modifiers;
+    public int modifierCount;
+    public Expr initializer;
+    public SourceLocation loc;
+    
+    public FieldDecl(String name, Type fieldType, SourceLocation loc) {
+        this.name = name;
+        this.fieldType = fieldType;
+        this.modifiers = new int[10];
+        this.modifierCount = 0;
+        this.initializer = null;
+        this.loc = loc;
+    }
+    
+    public void addModifier(int modifier) {
+        this.modifiers[this.modifierCount] = modifier;
+        this.modifierCount = this.modifierCount + 1;
+    }
+}
+
+// 参数信息
+public class ParameterInfo {
+    public String name;
+    public Type paramType;
+    
+    public ParameterInfo(String name, Type paramType) {
+        this.name = name;
+        this.paramType = paramType;
+    }
+}
+
+// 代码块
+public class Block {
+    public Stmt[] statements;
+    public int stmtCount;
+    public SourceLocation loc;
+    
+    public Block(SourceLocation loc) {
+        this.statements = new Stmt[100];
+        this.stmtCount = 0;
+        this.loc = loc;
+    }
+    
+    public void addStatement(Stmt stmt) {
+        this.statements[this.stmtCount] = stmt;
+        this.stmtCount = this.stmtCount + 1;
+    }
+}
+
+// 语句类型
+public class StmtType {
+    public static final int EXPR = 1;
+    public static final int VAR_DECL = 2;
+    public static final int RETURN = 3;
+    public static final int IF = 4;
+    public static final int WHILE = 5;
+    public static final int FOR = 6;
+    public static final int BLOCK = 7;
+    public static final int BREAK = 8;
+    public static final int CONTINUE = 9;
+}
+
+// 语句基类
+public class Stmt {
+    public int stmtType;
+    public Expr expr;
+    public VarDecl varDecl;
+    public ReturnStmt returnStmt;
+    public IfStmt ifStmt;
+    public WhileStmt whileStmt;
+    public ForStmt forStmt;
+    public Block block;
+    public SourceLocation loc;
+    
+    public static Stmt newExpr(Expr expr) {
+        Stmt s = new Stmt();
+        s.stmtType = StmtType.EXPR;
+        s.expr = expr;
+        return s;
+    }
+    
+    public static Stmt newVarDecl(VarDecl varDecl) {
+        Stmt s = new Stmt();
+        s.stmtType = StmtType.VAR_DECL;
+        s.varDecl = varDecl;
+        return s;
+    }
+    
+    public static Stmt newReturn(Expr value, SourceLocation loc) {
+        Stmt s = new Stmt();
+        s.stmtType = StmtType.RETURN;
+        s.returnStmt = new ReturnStmt();
+        s.returnStmt.value = value;
+        s.returnStmt.loc = loc;
+        s.loc = loc;
+        return s;
+    }
+    
+    public static Stmt newIf(IfStmt ifStmt) {
+        Stmt s = new Stmt();
+        s.stmtType = StmtType.IF;
+        s.ifStmt = ifStmt;
+        return s;
+    }
+    
+    public static Stmt newWhile(WhileStmt whileStmt) {
+        Stmt s = new Stmt();
+        s.stmtType = StmtType.WHILE;
+        s.whileStmt = whileStmt;
+        return s;
+    }
+    
+    public static Stmt newFor(ForStmt forStmt) {
+        Stmt s = new Stmt();
+        s.stmtType = StmtType.FOR;
+        s.forStmt = forStmt;
+        return s;
+    }
+    
+    public static Stmt newBlock(Block block) {
+        Stmt s = new Stmt();
+        s.stmtType = StmtType.BLOCK;
+        s.block = block;
+        return s;
+    }
+    
+    public static Stmt newBreak() {
+        Stmt s = new Stmt();
+        s.stmtType = StmtType.BREAK;
+        return s;
+    }
+    
+    public static Stmt newContinue() {
+        Stmt s = new Stmt();
+        s.stmtType = StmtType.CONTINUE;
+        return s;
+    }
+}
+
+// Return语句
+public class ReturnStmt {
+    public Expr value;
+    public SourceLocation loc;
+}
+
+// 变量声明
+public class VarDecl {
+    public String name;
+    public Type varType;
+    public Expr initializer;
+    public boolean isFinal;
+    public SourceLocation loc;
+    
+    public VarDecl(String name, Type varType, SourceLocation loc) {
+        this.name = name;
+        this.varType = varType;
+        this.initializer = null;
+        this.isFinal = false;
+        this.loc = loc;
+    }
+}
+
+// If语句
+public class IfStmt {
+    public Expr condition;
+    public Stmt thenBranch;
+    public Stmt elseBranch;
+    public SourceLocation loc;
+    
+    public IfStmt(Expr condition, Stmt thenBranch, SourceLocation loc) {
+        this.condition = condition;
+        this.thenBranch = thenBranch;
+        this.elseBranch = null;
+        this.loc = loc;
+    }
+}
+
+// While语句
+public class WhileStmt {
+    public Expr condition;
+    public Stmt body;
+    public SourceLocation loc;
+    
+    public WhileStmt(Expr condition, Stmt body, SourceLocation loc) {
+        this.condition = condition;
+        this.body = body;
+        this.loc = loc;
+    }
+}
+
+// For语句
+public class ForStmt {
+    public Stmt init;
+    public Expr condition;
+    public Expr update;
+    public Stmt body;
+    public SourceLocation loc;
+    
+    public ForStmt(SourceLocation loc) {
+        this.init = null;
+        this.condition = null;
+        this.update = null;
+        this.body = null;
+        this.loc = loc;
+    }
+}
+
+// 表达式类型
+public class ExprType {
+    public static final int LITERAL = 1;
+    public static final int IDENTIFIER = 2;
+    public static final int BINARY = 3;
+    public static final int UNARY = 4;
+    public static final int CALL = 5;
+    public static final int MEMBER_ACCESS = 6;
+    public static final int NEW = 7;
+    public static final int ASSIGNMENT = 8;
+    public static final int CAST = 9;
+}
+
+// 表达式基类
+public class Expr {
+    public int exprType;
+    public LiteralValue literal;
+    public String identifier;
+    public BinaryExpr binary;
+    public UnaryExpr unary;
+    public CallExpr call;
+    public MemberAccessExpr memberAccess;
+    public NewExpr newExpr;
+    public AssignmentExpr assignment;
+    public CastExpr cast;
+    public SourceLocation loc;
+    
+    public static Expr newLiteral(LiteralValue literal, SourceLocation loc) {
+        Expr e = new Expr();
+        e.exprType = ExprType.LITERAL;
+        e.literal = literal;
+        e.loc = loc;
+        return e;
+    }
+    
+    public static Expr newIdentifier(String name, SourceLocation loc) {
+        Expr e = new Expr();
+        e.exprType = ExprType.IDENTIFIER;
+        e.identifier = name;
+        e.loc = loc;
+        return e;
+    }
+    
+    public static Expr newBinary(Expr left, int op, Expr right, SourceLocation loc) {
+        Expr e = new Expr();
+        e.exprType = ExprType.BINARY;
+        e.binary = new BinaryExpr();
+        e.binary.left = left;
+        e.binary.op = op;
+        e.binary.right = right;
+        e.binary.loc = loc;
+        e.loc = loc;
+        return e;
+    }
+    
+    public static Expr newUnary(int op, Expr operand, SourceLocation loc) {
+        Expr e = new Expr();
+        e.exprType = ExprType.UNARY;
+        e.unary = new UnaryExpr();
+        e.unary.op = op;
+        e.unary.operand = operand;
+        e.unary.loc = loc;
+        e.loc = loc;
+        return e;
+    }
+    
+    public static Expr newCall(Expr callee, Expr[] args, int argCount, SourceLocation loc) {
+        Expr e = new Expr();
+        e.exprType = ExprType.CALL;
+        e.call = new CallExpr();
+        e.call.callee = callee;
+        e.call.args = args;
+        e.call.argCount = argCount;
+        e.call.loc = loc;
+        e.loc = loc;
+        return e;
+    }
+    
+    public static Expr newMemberAccess(Expr object, String member, SourceLocation loc) {
+        Expr e = new Expr();
+        e.exprType = ExprType.MEMBER_ACCESS;
+        e.memberAccess = new MemberAccessExpr();
+        e.memberAccess.object = object;
+        e.memberAccess.member = member;
+        e.memberAccess.loc = loc;
+        e.loc = loc;
+        return e;
+    }
+    
+    public static Expr newNew(String className, Expr[] args, int argCount, SourceLocation loc) {
+        Expr e = new Expr();
+        e.exprType = ExprType.NEW;
+        e.newExpr = new NewExpr();
+        e.newExpr.className = className;
+        e.newExpr.args = args;
+        e.newExpr.argCount = argCount;
+        e.newExpr.loc = loc;
+        e.loc = loc;
+        return e;
+    }
+    
+    public static Expr newAssignment(Expr target, int op, Expr value, SourceLocation loc) {
+        Expr e = new Expr();
+        e.exprType = ExprType.ASSIGNMENT;
+        e.assignment = new AssignmentExpr();
+        e.assignment.target = target;
+        e.assignment.op = op;
+        e.assignment.value = value;
+        e.assignment.loc = loc;
+        e.loc = loc;
+        return e;
+    }
+    
+    public static Expr newCast(Type targetType, Expr expr, SourceLocation loc) {
+        Expr e = new Expr();
+        e.exprType = ExprType.CAST;
+        e.cast = new CastExpr();
+        e.cast.targetType = targetType;
+        e.cast.expr = expr;
+        e.cast.loc = loc;
+        e.loc = loc;
+        return e;
+    }
+}
+
+// 字面量值
+public class LiteralValue {
+    public int literalType;
+    public long intValue;
+    public double floatValue;
+    public String stringValue;
+    public boolean boolValue;
+    public char charValue;
+    
+    public static final int INT = 1;
+    public static final int FLOAT = 2;
+    public static final int STRING = 3;
+    public static final int BOOL = 4;
+    public static final int CHAR = 5;
+    public static final int NULL = 6;
+    
+    public static LiteralValue newInt(long value) {
+        LiteralValue v = new LiteralValue();
+        v.literalType = INT;
+        v.intValue = value;
+        return v;
+    }
+    
+    public static LiteralValue newFloat(double value) {
+        LiteralValue v = new LiteralValue();
+        v.literalType = FLOAT;
+        v.floatValue = value;
+        return v;
+    }
+    
+    public static LiteralValue newString(String value) {
+        LiteralValue v = new LiteralValue();
+        v.literalType = STRING;
+        v.stringValue = value;
+        return v;
+    }
+    
+    public static LiteralValue newBool(boolean value) {
+        LiteralValue v = new LiteralValue();
+        v.literalType = BOOL;
+        v.boolValue = value;
+        return v;
+    }
+    
+    public static LiteralValue newChar(char value) {
+        LiteralValue v = new LiteralValue();
+        v.literalType = CHAR;
+        v.charValue = value;
+        return v;
+    }
+    
+    public static LiteralValue newNull() {
+        LiteralValue v = new LiteralValue();
+        v.literalType = NULL;
+        return v;
+    }
+}
+
+// 二元表达式
+public class BinaryExpr {
+    public Expr left;
+    public int op;
+    public Expr right;
+    public SourceLocation loc;
+}
+
+// 二元运算符
+public class BinaryOp {
+    public static final int ADD = 1;
+    public static final int SUB = 2;
+    public static final int MUL = 3;
+    public static final int DIV = 4;
+    public static final int MOD = 5;
+    public static final int EQ = 6;
+    public static final int NE = 7;
+    public static final int LT = 8;
+    public static final int LE = 9;
+    public static final int GT = 10;
+    public static final int GE = 11;
+    public static final int AND = 12;
+    public static final int OR = 13;
+    public static final int BIT_AND = 14;
+    public static final int BIT_OR = 15;
+    public static final int BIT_XOR = 16;
+    public static final int SHL = 17;
+    public static final int SHR = 18;
+    public static final int UNSIGNED_SHR = 19;
+}
+
+// 一元表达式
+public class UnaryExpr {
+    public int op;
+    public Expr operand;
+    public SourceLocation loc;
+}
+
+// 一元运算符
+public class UnaryOp {
+    public static final int NEG = 1;
+    public static final int NOT = 2;
+    public static final int BIT_NOT = 3;
+    public static final int PRE_INC = 4;
+    public static final int PRE_DEC = 5;
+    public static final int POST_INC = 6;
+    public static final int POST_DEC = 7;
+}
+
+// 函数调用
+public class CallExpr {
+    public Expr callee;
+    public Expr[] args;
+    public int argCount;
+    public SourceLocation loc;
+}
+
+// 成员访问
+public class MemberAccessExpr {
+    public Expr object;
+    public String member;
+    public SourceLocation loc;
+}
+
+// new表达式
+public class NewExpr {
+    public String className;
+    public Expr[] args;
+    public int argCount;
+    public SourceLocation loc;
+}
+
+// 赋值表达式
+public class AssignmentExpr {
+    public Expr target;
+    public int op;
+    public Expr value;
+    public SourceLocation loc;
+}
+
+// 赋值运算符
+public class AssignOp {
+    public static final int ASSIGN = 1;
+    public static final int ADD_ASSIGN = 2;
+    public static final int SUB_ASSIGN = 3;
+    public static final int MUL_ASSIGN = 4;
+    public static final int DIV_ASSIGN = 5;
+    public static final int MOD_ASSIGN = 6;
+}
+
+// 类型转换
+public class CastExpr {
+    public Type targetType;
+    public Expr expr;
+    public SourceLocation loc;
+}
+
+// 类型系统
+public class Type {
+    public int typeKind;
+    public String className;
+    public Type elementType;
+    
+    public static final int VOID = 0;
+    public static final int INT32 = 1;
+    public static final int INT64 = 2;
+    public static final int FLOAT32 = 3;
+    public static final int FLOAT64 = 4;
+    public static final int BOOL = 5;
+    public static final int STRING = 6;
+    public static final int CHAR = 7;
+    public static final int OBJECT = 8;
+    public static final int ARRAY = 9;
+    public static final int FUNCTION = 10;
+    
+    public Type(int typeKind) {
+        this.typeKind = typeKind;
+        this.className = null;
+        this.elementType = null;
+    }
+    
+    public static Type newVoid() { return new Type(VOID); }
+    public static Type newInt32() { return new Type(INT32); }
+    public static Type newInt64() { return new Type(INT64); }
+    public static Type newFloat32() { return new Type(FLOAT32); }
+    public static Type newFloat64() { return new Type(FLOAT64); }
+    public static Type newBool() { return new Type(BOOL); }
+    public static Type newString() { return new Type(STRING); }
+    public static Type newChar() { return new Type(CHAR); }
+    
+    public static Type newObject(String className) {
+        Type t = new Type(OBJECT);
+        t.className = className;
+        return t;
+    }
+    
+    public static Type newArray(Type elementType) {
+        Type t = new Type(ARRAY);
+        t.elementType = elementType;
+        return t;
+    }
+    
+    public boolean equals(Type other) {
+        if (other == null) {
+            return false;
+        }
+        if (this.typeKind != other.typeKind) {
+            return false;
+        }
+        if (this.typeKind == OBJECT) {
+            return this.className.equals(other.className);
+        }
+        if (this.typeKind == ARRAY) {
+            return this.elementType.equals(other.elementType);
+        }
+        return true;
+    }
+    
+    public boolean isPrimitive() {
+        return this.typeKind == INT32 || this.typeKind == INT64 || 
+               this.typeKind == FLOAT32 || this.typeKind == FLOAT64 || 
+               this.typeKind == BOOL || this.typeKind == CHAR;
+    }
+    
+    public boolean isReferenceType() {
+        return this.typeKind == STRING || this.typeKind == OBJECT || this.typeKind == ARRAY;
+    }
+    
+    public boolean isInteger() {
+        return this.typeKind == INT32 || this.typeKind == INT64;
+    }
+}

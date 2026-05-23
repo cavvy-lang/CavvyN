@@ -1,0 +1,160 @@
+// CavvyN0 Token定义 - 完全对应EOL 0.1.0
+// 时间复杂度: O(1) token创建
+
+#include "error.cay"
+
+// Token类型常量 - 与参考版本完全一致
+public class TokenType {
+    // 关键字 (1-50)
+    public static final int PUBLIC = 1;
+    public static final int PRIVATE = 2;
+    public static final int PROTECTED = 3;
+    public static final int STATIC = 4;
+    public static final int FINAL = 5;
+    public static final int ABSTRACT = 6;
+    public static final int NATIVE = 7;
+    public static final int CLASS = 8;
+    public static final int VOID = 9;
+    public static final int INT = 10;
+    public static final int LONG = 11;
+    public static final int FLOAT = 12;
+    public static final int DOUBLE = 13;
+    public static final int BOOL = 14;
+    public static final int STRING = 15;
+    public static final int CHAR = 16;
+    public static final int TRUE = 17;
+    public static final int FALSE = 18;
+    public static final int NULL = 19;
+    public static final int IF = 20;
+    public static final int ELSE = 21;
+    public static final int WHILE = 22;
+    public static final int FOR = 23;
+    public static final int RETURN = 24;
+    public static final int BREAK = 25;
+    public static final int CONTINUE = 26;
+    public static final int NEW = 27;
+    public static final int THIS = 28;
+    public static final int SUPER = 29;
+    
+    // 标识符和字面量 (100-150)
+    public static final int IDENTIFIER = 100;
+    public static final int INTEGER_LITERAL = 101;
+    public static final int FLOAT_LITERAL = 102;
+    public static final int STRING_LITERAL = 103;
+    public static final int CHAR_LITERAL = 104;
+    
+    // 算术运算符 (200-220)
+    public static final int PLUS = 200;
+    public static final int MINUS = 201;
+    public static final int STAR = 202;
+    public static final int SLASH = 203;
+    public static final int PERCENT = 204;
+    
+    // 比较运算符 (220-240)
+    public static final int EQ_EQ = 220;
+    public static final int NOT_EQ = 221;
+    public static final int LT = 222;
+    public static final int LE = 223;
+    public static final int GT = 224;
+    public static final int GE = 225;
+    
+    // 逻辑运算符 (240-250)
+    public static final int AND_AND = 240;
+    public static final int OR_OR = 241;
+    public static final int BANG = 242;
+    
+    // 位运算符 (250-260)
+    public static final int AMPERSAND = 250;
+    public static final int PIPE = 251;
+    public static final int CARET = 252;
+    public static final int SHL = 253;
+    public static final int SHR = 254;
+    public static final int UNSIGNED_SHR = 255;
+    public static final int TILDE = 256;
+    
+    // 赋值运算符 (300-320)
+    public static final int ASSIGN = 300;
+    public static final int ADD_ASSIGN = 301;
+    public static final int SUB_ASSIGN = 302;
+    public static final int MUL_ASSIGN = 303;
+    public static final int DIV_ASSIGN = 304;
+    public static final int MOD_ASSIGN = 305;
+    
+    // 自增自减 (400-410)
+    public static final int INC = 400;
+    public static final int DEC = 401;
+    
+    // 分隔符 (500-550)
+    public static final int LPAREN = 500;
+    public static final int RPAREN = 501;
+    public static final int LBRACE = 502;
+    public static final int RBRACE = 503;
+    public static final int LBRACKET = 504;
+    public static final int RBRACKET = 505;
+    public static final int SEMICOLON = 506;
+    public static final int COMMA = 507;
+    public static final int DOT = 508;
+    public static final int COLON = 509;
+    
+    // 特殊 (900-999)
+    public static final int EOF = 999;
+    public static final int NEWLINE = 1000;
+}
+
+// Token类
+public class Token {
+    public int type;
+    public String text;        // 标识符名称或字符串内容
+    public long intValue;      // 整数值
+    public double floatValue;  // 浮点值
+    public SourceLocation loc;
+    
+    // 用于标识符和字符串字面量
+    public Token(int type, String text, SourceLocation loc) {
+        this.type = type;
+        this.text = text;
+        this.loc = loc;
+    }
+    
+    // 用于整数
+    public Token(int type, long intValue, SourceLocation loc) {
+        this.type = type;
+        this.intValue = intValue;
+        this.loc = loc;
+    }
+    
+    // 用于浮点数
+    public Token(int type, double floatValue, SourceLocation loc, boolean isFloat) {
+        this.type = type;
+        this.floatValue = floatValue;
+        this.loc = loc;
+    }
+    
+    // 用于其他token
+    public Token(int type, SourceLocation loc) {
+        this.type = type;
+        this.loc = loc;
+    }
+    
+    // 获取token类型名称(用于调试)
+    public String getTypeName() {
+        return "Token";
+    }
+    
+    // 检查是否为关键字
+    public boolean isKeyword() {
+        return this.type >= 1 && this.type <= 50;
+    }
+    
+    // 检查是否为字面量
+    public boolean isLiteral() {
+        return this.type >= 100 && this.type <= 150;
+    }
+    
+    // 检查是否为运算符
+    public boolean isOperator() {
+        return (this.type >= 200 && this.type <= 260) || 
+               (this.type >= 300 && this.type <= 320) ||
+               (this.type >= 400 && this.type <= 410);
+    }
+}

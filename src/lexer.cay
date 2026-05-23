@@ -1,0 +1,498 @@
+// CavvyN0 词法分析器 - 完全实现EOL 0.1.0词法规则
+// 时间复杂度: O(n) n为源代码字符数
+// 空间复杂度: O(n) token列表
+
+#include "token.cay"
+
+// 词法分析器
+public class Lexer {
+    private String source;
+    private int pos;
+    private int line;
+    private int column;
+    private int length;
+    
+    public Lexer(String source) {
+        this.source = source;
+        this.pos = 0;
+        this.line = 1;
+        this.column = 1;
+        this.length = source.length();
+    }
+    
+    // 获取当前字符
+    private char current() {
+        if (this.pos >= this.length) {
+            return '\0';
+        }
+        return this.source.charAt(this.pos);
+    }
+    
+    // 预读字符
+    private char peek(int offset) {
+        int p = this.pos + offset;
+        if (p >= this.length) {
+            return '\0';
+        }
+        return this.source.charAt(p);
+    }
+    
+    // 前进一个字符
+    private void advance() {
+        if (this.pos < this.length) {
+            if (this.source.charAt(this.pos) == '\n') {
+                this.line = this.line + 1;
+                this.column = 1;
+            } else {
+                this.column = this.column + 1;
+            }
+            this.pos = this.pos + 1;
+        }
+    }
+    
+    // 跳过空白字符
+    private void skipWhitespace() {
+        while (this.pos < this.length) {
+            char c = this.current();
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\n') {
+                this.advance();
+            } else {
+                break;
+            }
+        }
+    }
+    
+    // 跳过注释
+    private void skipComment() {
+        // 单行注释 //
+        if (this.current() == '/' && this.peek(1) == '/') {
+            while (this.pos < this.length && this.current() != '\n') {
+                this.advance();
+            }
+        }
+        // 多行注释 /* */
+        else if (this.current() == '/' && this.peek(1) == '*') {
+            this.advance(); // /
+            this.advance(); // *
+            while (this.pos < this.length) {
+                if (this.current() == '*' && this.peek(1) == '/') {
+                    this.advance(); // *
+                    this.advance(); // /
+                    break;
+                }
+                this.advance();
+            }
+        }
+    }
+    
+    // 读取标识符或关键字
+    private Token readIdentifierOrKeyword() {
+        SourceLocation loc = new SourceLocation(this.line, this.column);
+        int start = this.pos;
+        
+        while (this.pos < this.length) {
+            char c = this.current();
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+                this.advance();
+            } else {
+                break;
+            }
+        }
+        
+        String text = this.source.substring(start, this.pos);
+        int type = this.getKeywordType(text);
+        
+        if (type == TokenType.IDENTIFIER) {
+            return new Token(type, text, loc);
+        } else {
+            return new Token(type, loc);
+        }
+    }
+    
+    // 获取关键字类型
+    private int getKeywordType(String text) {
+        if (text.equals("public")) return TokenType.PUBLIC;
+        if (text.equals("private")) return TokenType.PRIVATE;
+        if (text.equals("protected")) return TokenType.PROTECTED;
+        if (text.equals("static")) return TokenType.STATIC;
+        if (text.equals("final")) return TokenType.FINAL;
+        if (text.equals("abstract")) return TokenType.ABSTRACT;
+        if (text.equals("native")) return TokenType.NATIVE;
+        if (text.equals("class")) return TokenType.CLASS;
+        if (text.equals("void")) return TokenType.VOID;
+        if (text.equals("int")) return TokenType.INT;
+        if (text.equals("long")) return TokenType.LONG;
+        if (text.equals("float")) return TokenType.FLOAT;
+        if (text.equals("double")) return TokenType.DOUBLE;
+        if (text.equals("bool")) return TokenType.BOOL;
+        if (text.equals("string")) return TokenType.STRING;
+        if (text.equals("char")) return TokenType.CHAR;
+        if (text.equals("true")) return TokenType.TRUE;
+        if (text.equals("false")) return TokenType.FALSE;
+        if (text.equals("null")) return TokenType.NULL;
+        if (text.equals("if")) return TokenType.IF;
+        if (text.equals("else")) return TokenType.ELSE;
+        if (text.equals("while")) return TokenType.WHILE;
+        if (text.equals("for")) return TokenType.FOR;
+        if (text.equals("return")) return TokenType.RETURN;
+        if (text.equals("break")) return TokenType.BREAK;
+        if (text.equals("continue")) return TokenType.CONTINUE;
+        if (text.equals("new")) return TokenType.NEW;
+        if (text.equals("this")) return TokenType.THIS;
+        if (text.equals("super")) return TokenType.SUPER;
+        return TokenType.IDENTIFIER;
+    }
+    
+    // 读取数字(整数或浮点数)
+    private Token readNumber() {
+        SourceLocation loc = new SourceLocation(this.line, this.column);
+        int start = this.pos;
+        boolean isFloat = false;
+        
+        // 处理负号
+        if (this.current() == '-') {
+            this.advance();
+        }
+        
+        // 整数部分
+        while (this.pos < this.length) {
+            char c = this.current();
+            if (c >= '0' && c <= '9') {
+                this.advance();
+            } else {
+                break;
+            }
+        }
+        
+        // 小数部分
+        if (this.current() == '.') {
+            isFloat = true;
+            this.advance();
+            while (this.pos < this.length) {
+                char c = this.current();
+                if (c >= '0' && c <= '9') {
+                    this.advance();
+                } else {
+                    break;
+                }
+            }
+        }
+        
+        // 指数部分
+        if (this.current() == 'e' || this.current() == 'E') {
+            isFloat = true;
+            this.advance();
+            if (this.current() == '+' || this.current() == '-') {
+                this.advance();
+            }
+            while (this.pos < this.length) {
+                char c = this.current();
+                if (c >= '0' && c <= '9') {
+                    this.advance();
+                } else {
+                    break;
+                }
+            }
+        }
+        
+        String text = this.source.substring(start, this.pos);
+        
+        if (isFloat) {
+            // 解析浮点数
+            double val = this.parseFloat(text);
+            return new Token(TokenType.FLOAT_LITERAL, val, loc, true);
+        } else {
+            // 解析整数
+            long val = this.parseInt(text);
+            return new Token(TokenType.INTEGER_LITERAL, val, loc);
+        }
+    }
+    
+    // 解析整数
+    private long parseInt(String text) {
+        long val = 0;
+        int i = 0;
+        boolean negative = false;
+        
+        if (text.charAt(0) == '-') {
+            negative = true;
+            i = 1;
+        }
+        
+        for (; i < text.length(); i = i + 1) {
+            char c = text.charAt(i);
+            if (c >= '0' && c <= '9') {
+                val = val * 10 + (c - '0');
+            }
+        }
+        
+        if (negative) {
+            val = -val;
+        }
+        return val;
+    }
+    
+    // 解析浮点数
+    private double parseFloat(String text) {
+        double val = 0.0;
+        int i = 0;
+        boolean negative = false;
+        
+        if (text.charAt(0) == '-') {
+            negative = true;
+            i = 1;
+        }
+        
+        // 整数部分
+        for (; i < text.length(); i = i + 1) {
+            char c = text.charAt(i);
+            if (c >= '0' && c <= '9') {
+                val = val * 10 + (c - '0');
+            } else if (c == '.') {
+                i = i + 1;
+                break;
+            } else {
+                break;
+            }
+        }
+        
+        // 小数部分
+        double frac = 0.1;
+        for (; i < text.length(); i = i + 1) {
+            char c = text.charAt(i);
+            if (c >= '0' && c <= '9') {
+                val = val + (c - '0') * frac;
+                frac = frac * 0.1;
+            } else {
+                break;
+            }
+        }
+        
+        if (negative) {
+            val = -val;
+        }
+        return val;
+    }
+    
+    // 读取字符串字面量
+    private Token readString() {
+        SourceLocation loc = new SourceLocation(this.line, this.column);
+        this.advance(); // 跳过开头的 "
+        int start = this.pos;
+        
+        while (this.pos < this.length && this.current() != '"') {
+            if (this.current() == '\\') {
+                this.advance(); // 跳过转义字符
+                this.advance(); // 跳过被转义的字符
+            } else {
+                this.advance();
+            }
+        }
+        
+        String text = this.source.substring(start, this.pos);
+        
+        // 处理转义序列
+        text = this.processEscapes(text);
+        
+        this.advance(); // 跳过结尾的 "
+        
+        return new Token(TokenType.STRING_LITERAL, text, loc);
+    }
+    
+    // 处理字符串转义序列
+    private String processEscapes(String text) {
+        String result = "";
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (c == '\\' && i + 1 < text.length()) {
+                char next = text.charAt(i + 1);
+                if (next == 'n') {
+                    result = result + '\n';
+                    i = i + 2;
+                } else if (next == 't') {
+                    result = result + '\t';
+                    i = i + 2;
+                } else if (next == 'r') {
+                    result = result + '\r';
+                    i = i + 2;
+                } else if (next == '\\') {
+                    result = result + '\\';
+                    i = i + 2;
+                } else if (next == '"') {
+                    result = result + '"';
+                    i = i + 2;
+                } else {
+                    result = result + c;
+                    i = i + 1;
+                }
+            } else {
+                result = result + c;
+                i = i + 1;
+            }
+        }
+        return result;
+    }
+    
+    // 读取字符字面量
+    private Token readChar() {
+        SourceLocation loc = new SourceLocation(this.line, this.column);
+        this.advance(); // 跳过开头的 '
+        char c = this.current();
+        
+        if (c == '\\') {
+            this.advance();
+            c = this.current();
+            if (c == 'n') c = '\n';
+            else if (c == 't') c = '\t';
+            else if (c == 'r') c = '\r';
+            else if (c == '\\') c = '\\';
+            else if (c == '\'') c = '\'';
+        }
+        
+        this.advance();
+        this.advance(); // 跳过结尾的 '
+        
+        String s = "";
+        s = s + c;
+        return new Token(TokenType.CHAR_LITERAL, s, loc);
+    }
+    
+    // 获取下一个token
+    public Token nextToken() {
+        // 跳过空白和注释
+        while (true) {
+            this.skipWhitespace();
+            if (this.current() == '/' && (this.peek(1) == '/' || this.peek(1) == '*')) {
+                this.skipComment();
+            } else {
+                break;
+            }
+        }
+        
+        if (this.pos >= this.length) {
+            return new Token(TokenType.EOF, new SourceLocation(this.line, this.column));
+        }
+        
+        char c = this.current();
+        SourceLocation loc = new SourceLocation(this.line, this.column);
+        
+        // 标识符或关键字
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_') {
+            return this.readIdentifierOrKeyword();
+        }
+        
+        // 数字
+        if ((c >= '0' && c <= '9') || (c == '-' && this.peek(1) >= '0' && this.peek(1) <= '9')) {
+            return this.readNumber();
+        }
+        
+        // 字符串
+        if (c == '"') {
+            return this.readString();
+        }
+        
+        // 字符
+        if (c == '\'') {
+            return this.readChar();
+        }
+        
+        // 运算符和分隔符
+        this.advance();
+        
+        switch (c) {
+            case '+':
+                if (this.current() == '+') { this.advance(); return new Token(TokenType.INC, loc); }
+                if (this.current() == '=') { this.advance(); return new Token(TokenType.ADD_ASSIGN, loc); }
+                return new Token(TokenType.PLUS, loc);
+            case '-':
+                if (this.current() == '-') { this.advance(); return new Token(TokenType.DEC, loc); }
+                if (this.current() == '=') { this.advance(); return new Token(TokenType.SUB_ASSIGN, loc); }
+                return new Token(TokenType.MINUS, loc);
+            case '*':
+                if (this.current() == '=') { this.advance(); return new Token(TokenType.MUL_ASSIGN, loc); }
+                return new Token(TokenType.STAR, loc);
+            case '/':
+                if (this.current() == '=') { this.advance(); return new Token(TokenType.DIV_ASSIGN, loc); }
+                return new Token(TokenType.SLASH, loc);
+            case '%':
+                if (this.current() == '=') { this.advance(); return new Token(TokenType.MOD_ASSIGN, loc); }
+                return new Token(TokenType.PERCENT, loc);
+            case '=':
+                if (this.current() == '=') { this.advance(); return new Token(TokenType.EQ_EQ, loc); }
+                return new Token(TokenType.ASSIGN, loc);
+            case '!':
+                if (this.current() == '=') { this.advance(); return new Token(TokenType.NOT_EQ, loc); }
+                return new Token(TokenType.BANG, loc);
+            case '<':
+                if (this.current() == '=') { this.advance(); return new Token(TokenType.LE, loc); }
+                if (this.current() == '<') { this.advance(); return new Token(TokenType.SHL, loc); }
+                return new Token(TokenType.LT, loc);
+            case '>':
+                if (this.current() == '=') { this.advance(); return new Token(TokenType.GE, loc); }
+                if (this.current() == '>') {
+                    this.advance();
+                    if (this.current() == '>') { this.advance(); return new Token(TokenType.UNSIGNED_SHR, loc); }
+                    return new Token(TokenType.SHR, loc);
+                }
+                return new Token(TokenType.GT, loc);
+            case '&':
+                if (this.current() == '&') { this.advance(); return new Token(TokenType.AND_AND, loc); }
+                return new Token(TokenType.AMPERSAND, loc);
+            case '|':
+                if (this.current() == '|') { this.advance(); return new Token(TokenType.OR_OR, loc); }
+                return new Token(TokenType.PIPE, loc);
+            case '^':
+                return new Token(TokenType.CARET, loc);
+            case '~':
+                return new Token(TokenType.TILDE, loc);
+            case '(':
+                return new Token(TokenType.LPAREN, loc);
+            case ')':
+                return new Token(TokenType.RPAREN, loc);
+            case '{':
+                return new Token(TokenType.LBRACE, loc);
+            case '}':
+                return new Token(TokenType.RBRACE, loc);
+            case '[':
+                return new Token(TokenType.LBRACKET, loc);
+            case ']':
+                return new Token(TokenType.RBRACKET, loc);
+            case ';':
+                return new Token(TokenType.SEMICOLON, loc);
+            case ',':
+                return new Token(TokenType.COMMA, loc);
+            case '.':
+                return new Token(TokenType.DOT, loc);
+            case ':':
+                return new Token(TokenType.COLON, loc);
+        }
+        
+        // 未知字符，跳过并继续
+        return this.nextToken();
+    }
+    
+    // 词法分析主函数
+    public Token[] tokenize() {
+        Token[] tokens = new Token[10000];
+        int count = 0;
+        
+        while (count < 10000) {
+            Token tok = this.nextToken();
+            tokens[count] = tok;
+            count = count + 1;
+            if (tok.type == TokenType.EOF) {
+                break;
+            }
+        }
+        
+        // 创建正确大小的结果数组
+        Token[] result = new Token[count];
+        int i = 0;
+        while (i < count) {
+            result[i] = tokens[i];
+            i = i + 1;
+        }
+        return result;
+    }
+}

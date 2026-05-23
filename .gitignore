@@ -1,0 +1,6 @@
+Reference/
+CavvyDOCS/
+test/
+target/
+*.exe
+*.ll

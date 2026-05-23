@@ -1,0 +1,83 @@
+// CavvyN0 错误处理模块
+// 时间复杂度: O(1) 错误创建
+// 磁盘IO复杂度: O(1) 错误报告
+
+public class SourceLocation {
+    public int line;
+    public int column;
+    
+    public SourceLocation(int line, int column) {
+        this.line = line;
+        this.column = column;
+    }
+    
+    public SourceLocation() {
+        this.line = 0;
+        this.column = 0;
+    }
+}
+
+// 错误类型枚举
+public class ErrorType {
+    public static final int LEXER = 1;
+    public static final int PARSER = 2;
+    public static final int SEMANTIC = 3;
+    public static final int CODEGEN = 4;
+    public static final int IO = 5;
+}
+
+// 编译错误类
+public class CompileError {
+    public int errorType;
+    public String message;
+    public SourceLocation loc;
+    
+    public CompileError(int errorType, String message, SourceLocation loc) {
+        this.errorType = errorType;
+        this.message = message;
+        this.loc = loc;
+    }
+    
+    public String getTypeString() {
+        if (this.errorType == ErrorType.LEXER) return "Lexer";
+        if (this.errorType == ErrorType.PARSER) return "Parser";
+        if (this.errorType == ErrorType.SEMANTIC) return "Semantic";
+        if (this.errorType == ErrorType.CODEGEN) return "CodeGen";
+        if (this.errorType == ErrorType.IO) return "IO";
+        return "Unknown";
+    }
+    
+    public void report() {
+        String typeStr = this.getTypeString();
+        print(typeStr);
+        print(" error at line ");
+        print(this.loc.line);
+        print(", column ");
+        print(this.loc.column);
+        print(": ");
+        println(this.message);
+    }
+}
+
+// 错误处理辅助函数
+public class ErrorReporter {
+    public static CompileError lexerError(String message, int line, int column) {
+        return new CompileError(ErrorType.LEXER, message, new SourceLocation(line, column));
+    }
+    
+    public static CompileError parserError(String message, int line, int column) {
+        return new CompileError(ErrorType.PARSER, message, new SourceLocation(line, column));
+    }
+    
+    public static CompileError semanticError(String message, int line, int column) {
+        return new CompileError(ErrorType.SEMANTIC, message, new SourceLocation(line, column));
+    }
+    
+    public static CompileError codegenError(String message) {
+        return new CompileError(ErrorType.CODEGEN, message, new SourceLocation(0, 0));
+    }
+    
+    public static CompileError ioError(String message) {
+        return new CompileError(ErrorType.IO, message, new SourceLocation(0, 0));
+    }
+}

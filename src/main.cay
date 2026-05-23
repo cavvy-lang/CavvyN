@@ -1,0 +1,99 @@
+// CavvyN0 主程序入口 - 完全对应EOL 0.1.0
+// 时间复杂度: O(n) 文件处理
+// 磁盘IO: O(n) 读写文件
+
+#include <File.cay>
+#include "error.cay"
+#include "token.cay"
+#include "lexer.cay"
+#include "ast.cay"
+#include "parser.cay"
+#include "ir_gen.cay"
+
+// 编译器主类
+public class Compiler {
+    // 编译源代码
+    public static String compile(String source) {
+        println("DEBUG: Starting lexer...");
+        // 词法分析
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        println("DEBUG: Lexer done, tokens=" + tokens.length);
+
+        println("DEBUG: Starting parser...");
+        // 语法分析
+        Program program = Parser.parseTokens(tokens, tokens.length);
+        if (program == null) {
+            println("Error: Parsing failed");
+            return "";
+        }
+        println("DEBUG: Parser done");
+
+        println("DEBUG: Starting IR generation...");
+        // IR代码生成
+        IRGenerator generator = new IRGenerator();
+        String ir = generator.generate(program);
+        println("DEBUG: IR generation done");
+
+        return ir;
+    }
+}
+
+public class main {
+    public static void print_usage() {
+        println("Usage: eolc <source_file.eol> [output_file.ll]");
+        println("");
+        println("EOL (Ethernos Object Language) Compiler");
+        println("Compiles .eol source files to LLVM IR (.ll)");
+    }
+
+    public static void main(String[] args) {
+        // 检查参数 (args[0]是程序自身路径)
+        if (args.length < 2) {
+            print_usage();
+            return;
+        }
+
+        String inputFile = args[1];
+        String outputFile;
+        if (args.length >= 3) {
+            outputFile = args[2];
+        } else {
+            // 默认输出文件名
+            outputFile = inputFile + ".ll";
+        }
+
+        // 检查输入文件是否存在
+        if (!File.exists(inputFile)) {
+            println("Error: Input file not found: " + inputFile);
+            return;
+        }
+
+        // 读取源文件
+        FileReader reader = new FileReader(inputFile);
+        String source = reader.readToEnd();
+        reader.close();
+        if (source.length() == 0) {
+            println("Error: Failed to read input file or file is empty");
+            return;
+        }
+
+        // 编译
+        String ir = Compiler.compile(source);
+        if (ir.length() == 0) {
+            println("Error: Compilation failed");
+            return;
+        }
+
+        // 写入输出文件
+        bool written = File.writeAllText(outputFile, ir);
+        if (!written) {
+            println("Error: Failed to write output file: " + outputFile);
+            return;
+        }
+
+        println("Compilation successful!");
+        println("Input:  " + inputFile);
+        println("Output: " + outputFile);
+    }
+}

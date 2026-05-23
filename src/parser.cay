@@ -1,0 +1,958 @@
+// CavvyN0 语法分析器 - 完全对应EOL 0.1.0
+// 时间复杂度: O(n) 单次遍历
+
+#include "error.cay"
+#include "token.cay"
+#include "ast.cay"
+
+// 语法分析器
+public class Parser {
+    private Token[] tokens;
+    private int pos;
+    private int tokenCount;
+    
+    public Parser(Token[] tokens, int count) {
+        this.tokens = tokens;
+        this.tokenCount = count;
+        this.pos = 0;
+    }
+    
+    // 主解析函数
+    public Program parse() {
+        println("DEBUG Parser: parse() started");
+        Program program = new Program();
+        
+        while (!this.isAtEnd()) {
+            println("DEBUG Parser: in loop, pos=" + this.pos);
+            Token tok = this.currentToken();
+            if (tok == null) {
+                println("DEBUG Parser: token is null, breaking");
+                break;
+            }
+            println("DEBUG Parser: token type=" + tok.type);
+            if (tok.type == TokenType.CLASS || tok.type == TokenType.PUBLIC) {
+                println("DEBUG Parser: parsing class...");
+                ClassDecl classDecl = this.parseClass();
+                println("DEBUG Parser: class parsed");
+                program.addClass(classDecl);
+            } else if (tok.type == TokenType.EOF) {
+                println("DEBUG Parser: EOF, breaking");
+                break;
+            } else {
+                // 跳过任何非类声明的token（如多余的RBRACE）
+                println("DEBUG Parser: skipping token");
+                this.advance();
+            }
+        }
+        
+        println("DEBUG Parser: parse() done");
+        return program;
+    }
+    
+    // 解析类声明
+    private ClassDecl parseClass() {
+        SourceLocation loc = this.currentLoc();
+        int[] modifiers = this.parseModifiers();
+        int modCount = this.modifierCount;
+        
+        this.consume(TokenType.CLASS, "Expected 'class' keyword");
+        
+        String name = this.consumeIdentifier("Expected class name");
+        ClassDecl classDecl = new ClassDecl(name, loc);
+        
+        // 添加修饰符
+        int i = 0;
+        while (i < modCount) {
+            classDecl.addModifier(modifiers[i]);
+            i = i + 1;
+        }
+        
+        // 检查父类
+        if (this.match(TokenType.COLON)) {
+            String parent = this.consumeIdentifier("Expected parent class name");
+            classDecl.parent = parent;
+        }
+        
+        this.consume(TokenType.LBRACE, "Expected '{' after class declaration");
+        
+        while (!this.check(TokenType.RBRACE) && !this.isAtEnd()) {
+            ClassMember member = this.parseClassMember();
+            classDecl.addMember(member);
+        }
+        
+        this.consume(TokenType.RBRACE, "Expected '}' after class body");
+        
+        return classDecl;
+    }
+    
+    // 解析类成员
+    private ClassMember parseClassMember() {
+        // 如果遇到右大括号，返回null让循环退出
+        if (this.check(TokenType.RBRACE)) {
+            return null;
+        }
+        
+        int checkpoint = this.pos;
+        int[] modifiers = this.parseModifiers();
+        int modCount = this.modifierCount;
+        
+        // 如果是void，一定是方法返回类型
+        if (this.check(TokenType.VOID)) {
+            this.pos = checkpoint;
+            MethodDecl method = this.parseMethod();
+            return new ClassMember(method);
+        }
+        
+        // 如果是类型关键字，可能是字段或方法
+        if (this.isTypeToken()) {
+            Type type = this.parseType();
+            String name = this.consumeIdentifier("Expected member name");
+            
+            if (this.check(TokenType.LPAREN)) {
+                // 是方法
+                this.pos = checkpoint;
+                MethodDecl method = this.parseMethod();
+                return new ClassMember(method);
+            } else {
+                // 是字段
+                this.pos = checkpoint;
+                FieldDecl field = this.parseField();
+                return new ClassMember(field);
+            }
+        }
+        
+        this.error("Expected field or method declaration");
+        return null;
+    }
+    
+    // 解析字段
+    private FieldDecl parseField() {
+        SourceLocation loc = this.currentLoc();
+        int[] modifiers = this.parseModifiers();
+        int modCount = this.modifierCount;
+        
+        Type fieldType = this.parseType();
+        String name = this.consumeIdentifier("Expected field name");
+        
+        FieldDecl field = new FieldDecl(name, fieldType, loc);
+        
+        // 添加修饰符
+        int i = 0;
+        while (i < modCount) {
+            field.addModifier(modifiers[i]);
+            i = i + 1;
+        }
+        
+        // 检查初始化器
+        if (this.match(TokenType.ASSIGN)) {
+            field.initializer = this.parseExpression();
+        }
+        
+        this.consume(TokenType.SEMICOLON, "Expected ';' after field declaration");
+        
+        return field;
+    }
+    
+    // 解析方法
+    private MethodDecl parseMethod() {
+        SourceLocation loc = this.currentLoc();
+        int[] modifiers = this.parseModifiers();
+        int modCount = this.modifierCount;
+        
+        Type returnType;
+        if (this.check(TokenType.VOID)) {
+            this.advance();
+            returnType = Type.newVoid();
+        } else {
+            returnType = this.parseType();
+        }
+        
+        String name = this.consumeIdentifier("Expected method name");
+        MethodDecl method = new MethodDecl(name, returnType, loc);
+        
+        // 添加修饰符
+        int i = 0;
+        while (i < modCount) {
+            method.addModifier(modifiers[i]);
+            i = i + 1;
+        }
+        
+        this.consume(TokenType.LPAREN, "Expected '(' after method name");
+        this.parseParameters(method);
+        this.consume(TokenType.RPAREN, "Expected ')' after parameters");
+        
+        // 检查是否是native方法
+        boolean isNative = false;
+        i = 0;
+        while (i < modCount) {
+            if (modifiers[i] == Modifier.NATIVE) {
+                isNative = true;
+            }
+            i = i + 1;
+        }
+        
+        if (isNative) {
+            this.consume(TokenType.SEMICOLON, "Expected ';' after native method declaration");
+            method.body = null;
+        } else {
+            method.body = this.parseBlock();
+        }
+        
+        return method;
+    }
+    
+    // 修饰符数组和计数（用于parseModifiers返回）
+    private int[] currentModifiers;
+    private int modifierCount;
+    
+    // 解析修饰符
+    private int[] parseModifiers() {
+        this.currentModifiers = new int[10];
+        this.modifierCount = 0;
+        
+        while (true) {
+            Token tok = this.currentToken();
+            if (tok.type == TokenType.PUBLIC) {
+                this.currentModifiers[this.modifierCount] = Modifier.PUBLIC;
+                this.modifierCount = this.modifierCount + 1;
+                this.advance();
+            } else if (tok.type == TokenType.PRIVATE) {
+                this.currentModifiers[this.modifierCount] = Modifier.PRIVATE;
+                this.modifierCount = this.modifierCount + 1;
+                this.advance();
+            } else if (tok.type == TokenType.PROTECTED) {
+                this.currentModifiers[this.modifierCount] = Modifier.PROTECTED;
+                this.modifierCount = this.modifierCount + 1;
+                this.advance();
+            } else if (tok.type == TokenType.STATIC) {
+                this.currentModifiers[this.modifierCount] = Modifier.STATIC;
+                this.modifierCount = this.modifierCount + 1;
+                this.advance();
+            } else if (tok.type == TokenType.FINAL) {
+                this.currentModifiers[this.modifierCount] = Modifier.FINAL;
+                this.modifierCount = this.modifierCount + 1;
+                this.advance();
+            } else if (tok.type == TokenType.ABSTRACT) {
+                this.currentModifiers[this.modifierCount] = Modifier.ABSTRACT;
+                this.modifierCount = this.modifierCount + 1;
+                this.advance();
+            } else if (tok.type == TokenType.NATIVE) {
+                this.currentModifiers[this.modifierCount] = Modifier.NATIVE;
+                this.modifierCount = this.modifierCount + 1;
+                this.advance();
+            } else {
+                break;
+            }
+        }
+        
+        return this.currentModifiers;
+    }
+    
+    // 解析参数
+    private void parseParameters(MethodDecl method) {
+        if (!this.check(TokenType.RPAREN)) {
+            while (true) {
+                Type paramType = this.parseType();
+                String name = this.consumeIdentifier("Expected parameter name");
+                ParameterInfo param = new ParameterInfo(name, paramType);
+                method.addParam(param);
+                
+                if (!this.match(TokenType.COMMA)) {
+                    break;
+                }
+            }
+        }
+    }
+    
+    // 解析类型
+    private Type parseType() {
+        Type baseType;
+        Token tok = this.currentToken();
+        
+        if (tok.type == TokenType.INT) {
+            this.advance();
+            baseType = Type.newInt32();
+        } else if (tok.type == TokenType.LONG) {
+            this.advance();
+            baseType = Type.newInt64();
+        } else if (tok.type == TokenType.FLOAT) {
+            this.advance();
+            baseType = Type.newFloat32();
+        } else if (tok.type == TokenType.DOUBLE) {
+            this.advance();
+            baseType = Type.newFloat64();
+        } else if (tok.type == TokenType.BOOL) {
+            this.advance();
+            baseType = Type.newBool();
+        } else if (tok.type == TokenType.STRING) {
+            this.advance();
+            baseType = Type.newString();
+        } else if (tok.type == TokenType.CHAR) {
+            this.advance();
+            baseType = Type.newChar();
+        } else if (tok.type == TokenType.IDENTIFIER) {
+            String name = tok.text;
+            this.advance();
+            baseType = Type.newObject(name);
+        } else {
+            this.error("Expected type");
+            return Type.newVoid();
+        }
+        
+        // 检查数组类型
+        if (this.match(TokenType.LBRACKET)) {
+            this.consume(TokenType.RBRACKET, "Expected ']' after '['");
+            return Type.newArray(baseType);
+        }
+        
+        return baseType;
+    }
+    
+    // 解析代码块
+    private Block parseBlock() {
+        SourceLocation loc = this.currentLoc();
+        this.consume(TokenType.LBRACE, "Expected '{' to start block");
+        
+        Block block = new Block(loc);
+        
+        while (!this.check(TokenType.RBRACE) && !this.isAtEnd()) {
+            Stmt stmt = this.parseStatement();
+            block.addStatement(stmt);
+        }
+        
+        this.consume(TokenType.RBRACE, "Expected '}' to end block");
+        
+        return block;
+    }
+    
+    // 解析语句
+    private Stmt parseStatement() {
+        // 如果遇到右大括号，返回null让循环退出
+        if (this.check(TokenType.RBRACE)) {
+            return null;
+        }
+        
+        Token tok = this.currentToken();
+        
+        if (tok.type == TokenType.LBRACE) {
+            Block block = this.parseBlock();
+            return Stmt.newBlock(block);
+        } else if (tok.type == TokenType.IF) {
+            return this.parseIfStatement();
+        } else if (tok.type == TokenType.WHILE) {
+            return this.parseWhileStatement();
+        } else if (tok.type == TokenType.FOR) {
+            return this.parseForStatement();
+        } else if (tok.type == TokenType.RETURN) {
+            return this.parseReturnStatement();
+        } else if (tok.type == TokenType.BREAK) {
+            SourceLocation loc = this.currentLoc();
+            this.advance();
+            this.consume(TokenType.SEMICOLON, "Expected ';' after break");
+            return Stmt.newBreak();
+        } else if (tok.type == TokenType.CONTINUE) {
+            SourceLocation loc = this.currentLoc();
+            this.advance();
+            this.consume(TokenType.SEMICOLON, "Expected ';' after continue");
+            return Stmt.newContinue();
+        } else if (this.isPrimitiveTypeToken() || tok.type == TokenType.FINAL) {
+            return this.parseVarDecl();
+        } else {
+            return this.parseExpressionStatement();
+        }
+    }
+    
+    // 解析变量声明
+    private Stmt parseVarDecl() {
+        SourceLocation loc = this.currentLoc();
+        
+        boolean isFinal = this.match(TokenType.FINAL);
+        
+        Type varType = this.parseType();
+        String name = this.consumeIdentifier("Expected variable name");
+        
+        VarDecl varDecl = new VarDecl(name, varType, loc);
+        varDecl.isFinal = isFinal;
+        
+        if (this.match(TokenType.ASSIGN)) {
+            varDecl.initializer = this.parseExpression();
+        }
+        
+        this.consume(TokenType.SEMICOLON, "Expected ';' after variable declaration");
+        
+        return Stmt.newVarDecl(varDecl);
+    }
+    
+    // 解析if语句
+    private Stmt parseIfStatement() {
+        SourceLocation loc = this.currentLoc();
+        this.advance(); // consume 'if'
+        
+        this.consume(TokenType.LPAREN, "Expected '(' after 'if'");
+        Expr condition = this.parseExpression();
+        this.consume(TokenType.RPAREN, "Expected ')' after if condition");
+        
+        Stmt thenBranch = this.parseStatement();
+        
+        IfStmt ifStmt = new IfStmt(condition, thenBranch, loc);
+        
+        if (this.match(TokenType.ELSE)) {
+            ifStmt.elseBranch = this.parseStatement();
+        }
+        
+        return Stmt.newIf(ifStmt);
+    }
+    
+    // 解析while语句
+    private Stmt parseWhileStatement() {
+        SourceLocation loc = this.currentLoc();
+        this.advance(); // consume 'while'
+        
+        this.consume(TokenType.LPAREN, "Expected '(' after 'while'");
+        Expr condition = this.parseExpression();
+        this.consume(TokenType.RPAREN, "Expected ')' after while condition");
+        
+        Stmt body = this.parseStatement();
+        
+        WhileStmt whileStmt = new WhileStmt(condition, body, loc);
+        return Stmt.newWhile(whileStmt);
+    }
+    
+    // 解析for语句
+    private Stmt parseForStatement() {
+        SourceLocation loc = this.currentLoc();
+        this.advance(); // consume 'for'
+        
+        this.consume(TokenType.LPAREN, "Expected '(' after 'for'");
+        
+        ForStmt forStmt = new ForStmt(loc);
+        
+        // init
+        if (!this.check(TokenType.SEMICOLON)) {
+            forStmt.init = this.parseStatement();
+        } else {
+            this.advance(); // consume ';'
+        }
+        
+        // condition
+        if (!this.check(TokenType.SEMICOLON)) {
+            forStmt.condition = this.parseExpression();
+        }
+        this.consume(TokenType.SEMICOLON, "Expected ';' after for condition");
+        
+        // update
+        if (!this.check(TokenType.RPAREN)) {
+            forStmt.update = this.parseExpression();
+        }
+        
+        this.consume(TokenType.RPAREN, "Expected ')' after for clauses");
+        
+        forStmt.body = this.parseStatement();
+        
+        return Stmt.newFor(forStmt);
+    }
+    
+    // 解析return语句
+    private Stmt parseReturnStatement() {
+        SourceLocation loc = this.currentLoc();
+        this.advance(); // consume 'return'
+        
+        Expr value = null;
+        if (!this.check(TokenType.SEMICOLON)) {
+            value = this.parseExpression();
+        }
+        
+        this.consume(TokenType.SEMICOLON, "Expected ';' after return");
+        
+        return Stmt.newReturn(value, loc);
+    }
+    
+    // 解析表达式语句
+    private Stmt parseExpressionStatement() {
+        Expr expr = this.parseExpression();
+        this.consume(TokenType.SEMICOLON, "Expected ';' after expression");
+        return Stmt.newExpr(expr);
+    }
+    
+    // 解析表达式（从赋值开始）
+    private Expr parseExpression() {
+        return this.parseAssignment();
+    }
+    
+    // 解析赋值
+    private Expr parseAssignment() {
+        SourceLocation loc = this.currentLoc();
+        Expr expr = this.parseOr();
+        
+        int assignOp = this.matchAssignmentOp();
+        if (assignOp != 0) {
+            Expr value = this.parseAssignment();
+            return Expr.newAssignment(expr, assignOp, value, loc);
+        }
+        
+        return expr;
+    }
+    
+    // 解析或运算
+    private Expr parseOr() {
+        Expr left = this.parseAnd();
+        
+        while (this.match(TokenType.OR_OR)) {
+            SourceLocation loc = this.currentLoc();
+            Expr right = this.parseAnd();
+            left = Expr.newBinary(left, BinaryOp.OR, right, loc);
+        }
+        
+        return left;
+    }
+    
+    // 解析与运算
+    private Expr parseAnd() {
+        Expr left = this.parseBitwiseOr();
+        
+        while (this.match(TokenType.AND_AND)) {
+            SourceLocation loc = this.currentLoc();
+            Expr right = this.parseBitwiseOr();
+            left = Expr.newBinary(left, BinaryOp.AND, right, loc);
+        }
+        
+        return left;
+    }
+    
+    // 解析位或
+    private Expr parseBitwiseOr() {
+        Expr left = this.parseBitwiseXor();
+        
+        while (this.match(TokenType.PIPE)) {
+            SourceLocation loc = this.currentLoc();
+            Expr right = this.parseBitwiseXor();
+            left = Expr.newBinary(left, BinaryOp.BIT_OR, right, loc);
+        }
+        
+        return left;
+    }
+    
+    // 解析位异或
+    private Expr parseBitwiseXor() {
+        Expr left = this.parseBitwiseAnd();
+        
+        while (this.match(TokenType.CARET)) {
+            SourceLocation loc = this.currentLoc();
+            Expr right = this.parseBitwiseAnd();
+            left = Expr.newBinary(left, BinaryOp.BIT_XOR, right, loc);
+        }
+        
+        return left;
+    }
+    
+    // 解析位与
+    private Expr parseBitwiseAnd() {
+        Expr left = this.parseEquality();
+        
+        while (this.match(TokenType.AMPERSAND)) {
+            SourceLocation loc = this.currentLoc();
+            Expr right = this.parseEquality();
+            left = Expr.newBinary(left, BinaryOp.BIT_AND, right, loc);
+        }
+        
+        return left;
+    }
+    
+    // 解析相等性
+    private Expr parseEquality() {
+        Expr left = this.parseComparison();
+        
+        while (true) {
+            SourceLocation loc = this.currentLoc();
+            if (this.match(TokenType.EQ_EQ)) {
+                Expr right = this.parseComparison();
+                left = Expr.newBinary(left, BinaryOp.EQ, right, loc);
+            } else if (this.match(TokenType.NOT_EQ)) {
+                Expr right = this.parseComparison();
+                left = Expr.newBinary(left, BinaryOp.NE, right, loc);
+            } else {
+                break;
+            }
+        }
+        
+        return left;
+    }
+    
+    // 解析比较
+    private Expr parseComparison() {
+        Expr left = this.parseShift();
+        
+        while (true) {
+            SourceLocation loc = this.currentLoc();
+            if (this.match(TokenType.LT)) {
+                Expr right = this.parseShift();
+                left = Expr.newBinary(left, BinaryOp.LT, right, loc);
+            } else if (this.match(TokenType.LE)) {
+                Expr right = this.parseShift();
+                left = Expr.newBinary(left, BinaryOp.LE, right, loc);
+            } else if (this.match(TokenType.GT)) {
+                Expr right = this.parseShift();
+                left = Expr.newBinary(left, BinaryOp.GT, right, loc);
+            } else if (this.match(TokenType.GE)) {
+                Expr right = this.parseShift();
+                left = Expr.newBinary(left, BinaryOp.GE, right, loc);
+            } else {
+                break;
+            }
+        }
+        
+        return left;
+    }
+    
+    // 解析位移
+    private Expr parseShift() {
+        Expr left = this.parseTerm();
+        
+        while (true) {
+            SourceLocation loc = this.currentLoc();
+            if (this.match(TokenType.SHL)) {
+                Expr right = this.parseTerm();
+                left = Expr.newBinary(left, BinaryOp.SHL, right, loc);
+            } else if (this.match(TokenType.SHR)) {
+                Expr right = this.parseTerm();
+                left = Expr.newBinary(left, BinaryOp.SHR, right, loc);
+            } else if (this.match(TokenType.UNSIGNED_SHR)) {
+                Expr right = this.parseTerm();
+                left = Expr.newBinary(left, BinaryOp.UNSIGNED_SHR, right, loc);
+            } else {
+                break;
+            }
+        }
+        
+        return left;
+    }
+    
+    // 解析加减项
+    private Expr parseTerm() {
+        Expr left = this.parseFactor();
+        
+        while (true) {
+            SourceLocation loc = this.currentLoc();
+            if (this.match(TokenType.PLUS)) {
+                Expr right = this.parseFactor();
+                left = Expr.newBinary(left, BinaryOp.ADD, right, loc);
+            } else if (this.match(TokenType.MINUS)) {
+                Expr right = this.parseFactor();
+                left = Expr.newBinary(left, BinaryOp.SUB, right, loc);
+            } else {
+                break;
+            }
+        }
+        
+        return left;
+    }
+    
+    // 解析乘除因子
+    private Expr parseFactor() {
+        Expr left = this.parseUnary();
+        
+        while (true) {
+            SourceLocation loc = this.currentLoc();
+            if (this.match(TokenType.STAR)) {
+                Expr right = this.parseUnary();
+                left = Expr.newBinary(left, BinaryOp.MUL, right, loc);
+            } else if (this.match(TokenType.SLASH)) {
+                Expr right = this.parseUnary();
+                left = Expr.newBinary(left, BinaryOp.DIV, right, loc);
+            } else if (this.match(TokenType.PERCENT)) {
+                Expr right = this.parseUnary();
+                left = Expr.newBinary(left, BinaryOp.MOD, right, loc);
+            } else {
+                break;
+            }
+        }
+        
+        return left;
+    }
+    
+    // 解析一元运算
+    private Expr parseUnary() {
+        SourceLocation loc = this.currentLoc();
+        
+        if (this.match(TokenType.MINUS)) {
+            Expr operand = this.parseUnary();
+            return Expr.newUnary(UnaryOp.NEG, operand, loc);
+        }
+        
+        if (this.match(TokenType.BANG)) {
+            Expr operand = this.parseUnary();
+            return Expr.newUnary(UnaryOp.NOT, operand, loc);
+        }
+        
+        if (this.match(TokenType.TILDE)) {
+            Expr operand = this.parseUnary();
+            return Expr.newUnary(UnaryOp.BIT_NOT, operand, loc);
+        }
+        
+        return this.parsePostfix();
+    }
+    
+    // 解析后缀表达式
+    private Expr parsePostfix() {
+        Expr expr = this.parsePrimary();
+        
+        while (true) {
+            SourceLocation loc = this.currentLoc();
+            if (this.match(TokenType.LPAREN)) {
+                // 函数调用
+                Expr[] args = this.parseArguments();
+                this.consume(TokenType.RPAREN, "Expected ')' after arguments");
+                expr = Expr.newCall(expr, args, this.argCount, loc);
+            } else if (this.match(TokenType.DOT)) {
+                // 成员访问
+                String member = this.consumeIdentifier("Expected member name after '.'");
+                expr = Expr.newMemberAccess(expr, member, loc);
+            } else if (this.match(TokenType.LBRACKET)) {
+                // 数组索引
+                Expr index = this.parseExpression();
+                this.consume(TokenType.RBRACKET, "Expected ']' after index");
+                // 数组索引作为特殊的成员访问
+                // TODO: 实现数组索引
+            } else {
+                break;
+            }
+        }
+        
+        return expr;
+    }
+    
+    // 参数数组和计数
+    private Expr[] currentArgs;
+    private int argCount;
+    
+    // 解析参数列表
+    private Expr[] parseArguments() {
+        this.currentArgs = new Expr[50];
+        this.argCount = 0;
+        
+        if (!this.check(TokenType.RPAREN)) {
+            while (true) {
+                this.currentArgs[this.argCount] = this.parseExpression();
+                this.argCount = this.argCount + 1;
+                if (!this.match(TokenType.COMMA)) {
+                    break;
+                }
+            }
+        }
+        
+        return this.currentArgs;
+    }
+    
+    // 解析基本表达式
+    private Expr parsePrimary() {
+        SourceLocation loc = this.currentLoc();
+        Token tok = this.currentToken();
+        
+        if (tok.type == TokenType.INTEGER_LITERAL) {
+            this.advance();
+            LiteralValue lit = LiteralValue.newInt(tok.intValue);
+            return Expr.newLiteral(lit, loc);
+        }
+        
+        if (tok.type == TokenType.FLOAT_LITERAL) {
+            this.advance();
+            LiteralValue lit = LiteralValue.newFloat(tok.floatValue);
+            return Expr.newLiteral(lit, loc);
+        }
+        
+        if (tok.type == TokenType.STRING_LITERAL) {
+            this.advance();
+            LiteralValue lit = LiteralValue.newString(tok.text);
+            return Expr.newLiteral(lit, loc);
+        }
+        
+        if (tok.type == TokenType.CHAR_LITERAL) {
+            this.advance();
+            LiteralValue lit = LiteralValue.newChar(tok.charValue);
+            return Expr.newLiteral(lit, loc);
+        }
+        
+        if (tok.type == TokenType.TRUE) {
+            this.advance();
+            LiteralValue lit = LiteralValue.newBool(true);
+            return Expr.newLiteral(lit, loc);
+        }
+        
+        if (tok.type == TokenType.FALSE) {
+            this.advance();
+            LiteralValue lit = LiteralValue.newBool(false);
+            return Expr.newLiteral(lit, loc);
+        }
+        
+        if (tok.type == TokenType.NULL) {
+            this.advance();
+            LiteralValue lit = LiteralValue.newNull();
+            return Expr.newLiteral(lit, loc);
+        }
+        
+        if (tok.type == TokenType.IDENTIFIER) {
+            String name = tok.text;
+            this.advance();
+            return Expr.newIdentifier(name, loc);
+        }
+        
+        if (tok.type == TokenType.NEW) {
+            this.advance();
+            String className = this.consumeIdentifier("Expected class name after 'new'");
+            this.consume(TokenType.LPAREN, "Expected '(' after class name");
+            Expr[] args = this.parseArguments();
+            this.consume(TokenType.RPAREN, "Expected ')' after arguments");
+            return Expr.newNew(className, args, this.argCount, loc);
+        }
+        
+        if (tok.type == TokenType.LPAREN) {
+            this.advance();
+            Expr expr = this.parseExpression();
+            this.consume(TokenType.RPAREN, "Expected ')' after expression");
+            return expr;
+        }
+        
+        this.error("Expected expression");
+        return null;
+    }
+    
+    // 匹配赋值运算符
+    private int matchAssignmentOp() {
+        if (this.check(TokenType.ASSIGN)) {
+            this.advance();
+            return AssignOp.ASSIGN;
+        } else if (this.check(TokenType.ADD_ASSIGN)) {
+            this.advance();
+            return AssignOp.ADD_ASSIGN;
+        } else if (this.check(TokenType.SUB_ASSIGN)) {
+            this.advance();
+            return AssignOp.SUB_ASSIGN;
+        } else if (this.check(TokenType.MUL_ASSIGN)) {
+            this.advance();
+            return AssignOp.MUL_ASSIGN;
+        } else if (this.check(TokenType.DIV_ASSIGN)) {
+            this.advance();
+            return AssignOp.DIV_ASSIGN;
+        } else if (this.check(TokenType.MOD_ASSIGN)) {
+            this.advance();
+            return AssignOp.MOD_ASSIGN;
+        }
+        return 0;
+    }
+    
+    // 辅助方法
+    private boolean isAtEnd() {
+        if (this.pos >= this.tokenCount) {
+            return true;
+        }
+        if (this.pos < 0) {
+            return true;
+        }
+        Token tok = this.tokens[this.pos];
+        if (tok == null) {
+            return true;
+        }
+        return tok.type == TokenType.EOF;
+    }
+    
+    private Token currentToken() {
+        if (this.pos >= 0 && this.pos < this.tokenCount) {
+            Token tok = this.tokens[this.pos];
+            if (tok != null) {
+                return tok;
+            }
+        }
+        // 返回EOF token
+        int i = this.tokenCount - 1;
+        while (i >= 0) {
+            Token tok = this.tokens[i];
+            if (tok != null) {
+                return tok;
+            }
+            i = i - 1;
+        }
+        return null;
+    }
+    
+    private SourceLocation currentLoc() {
+        Token tok = this.currentToken();
+        if (tok == null) {
+            return new SourceLocation(0, 0);
+        }
+        return tok.loc;
+    }
+    
+    private Token advance() {
+        Token tok = this.currentToken();
+        if (!this.isAtEnd()) {
+            this.pos = this.pos + 1;
+        }
+        return tok;
+    }
+    
+    private boolean check(int type) {
+        if (this.isAtEnd()) {
+            return false;
+        }
+        Token tok = this.currentToken();
+        return tok.type == type;
+    }
+    
+    private boolean match(int type) {
+        if (this.check(type)) {
+            this.advance();
+            return true;
+        }
+        return false;
+    }
+    
+    private void consume(int type, String message) {
+        if (this.check(type)) {
+            this.advance();
+        } else {
+            this.error(message);
+        }
+    }
+    
+    private String consumeIdentifier(String message) {
+        Token tok = this.currentToken();
+        if (tok.type == TokenType.IDENTIFIER) {
+            this.advance();
+            return tok.text;
+        }
+        this.error(message);
+        return "";
+    }
+    
+    private boolean isTypeToken() {
+        Token tok = this.currentToken();
+        return tok.type == TokenType.INT || tok.type == TokenType.LONG ||
+               tok.type == TokenType.FLOAT || tok.type == TokenType.DOUBLE ||
+               tok.type == TokenType.BOOL || tok.type == TokenType.STRING ||
+               tok.type == TokenType.CHAR || tok.type == TokenType.IDENTIFIER;
+    }
+    
+    private boolean isPrimitiveTypeToken() {
+        Token tok = this.currentToken();
+        return tok.type == TokenType.INT || tok.type == TokenType.LONG ||
+               tok.type == TokenType.FLOAT || tok.type == TokenType.DOUBLE ||
+               tok.type == TokenType.BOOL || tok.type == TokenType.STRING ||
+               tok.type == TokenType.CHAR;
+    }
+    
+    private void error(String message) {
+        SourceLocation loc = this.currentLoc();
+        print("Parse error at line ");
+        print(loc.line);
+        print(", column ");
+        print(loc.column);
+        print(": ");
+        println(message);
+    }
+
+    // 静态入口方法
+    public static Program parseTokens(Token[] tokens, int count) {
+        Parser parser = new Parser(tokens, count);
+        return parser.parse();
+    }
+}

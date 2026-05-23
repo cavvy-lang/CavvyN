@@ -1,0 +1,919 @@
+// CavvyN0 IR代码生成器 - 完全对应EOL 0.1.0
+// 时间复杂度: O(n) AST遍历
+// 磁盘IO: O(1) 缓冲写入
+
+#include "error.cay"
+#include "token.cay"
+#include "ast.cay"
+
+// IR生成器
+public class IRGenerator {
+    // 输出缓冲区
+    private StringBuilder output;
+    
+    // 缩进级别
+    private int indent;
+    
+    // 标签计数器
+    private int labelCounter;
+    
+    // 临时变量计数器
+    private int tempCounter;
+    
+    // 全局字符串常量表 (使用数组模拟HashMap)
+    private String[] stringKeys;
+    private String[] stringValues;
+    private int stringCount;
+    
+    // 全局计数器
+    private int globalCounter;
+    
+    // 当前函数名
+    private String currentFunction;
+    
+    // 变量类型映射 (使用数组模拟HashMap)
+    private String[] varNames;
+    private String[] varTypes;
+    private int varCount;
+    
+    public IRGenerator() {
+        this.output = new StringBuilder();
+        this.indent = 0;
+        this.labelCounter = 0;
+        this.tempCounter = 0;
+        this.stringKeys = new String[1000];
+        this.stringValues = new String[1000];
+        this.stringCount = 0;
+        this.globalCounter = 0;
+        this.currentFunction = "";
+        this.varNames = new String[1000];
+        this.varTypes = new String[1000];
+        this.varCount = 0;
+    }
+    
+    // 生成IR代码
+    public String generate(Program program) {
+        this.emitHeader();
+        
+        // 声明外部函数
+        this.emitLine("declare i32 @printf(i8*, ...)");
+        this.emitLine("declare i64 @strlen(i8*)");
+        this.emitLine("declare i8* @malloc(i64)");
+        this.emitLine("declare void @llvm.memcpy.p0i8.p0i8.i64(i8* noalias nocapture writeonly, i8* noalias nocapture readonly, i64, i1 immarg)");
+        this.emitLine("");
+        
+        // 空字符串常量
+        this.emitLine("@.eol_empty_str = private unnamed_addr constant [1 x i8] c\"\\00\", align 1");
+        this.emitLine("");
+        
+        // 生成字符串拼接运行时函数
+        this.generateStringConcat();
+        
+        // 找到主类
+        String mainClass = null;
+        int i = 0;
+        while (i < program.classCount) {
+            ClassDecl classDecl = program.classes[i];
+            if (this.hasMainMethod(classDecl)) {
+                mainClass = classDecl.name;
+            }
+            i = i + 1;
+        }
+        
+        // 生成所有类
+        i = 0;
+        while (i < program.classCount) {
+            this.generateClass(program.classes[i]);
+            i = i + 1;
+        }
+        
+        // 生成C入口点
+        if (mainClass != null) {
+            this.emitLine("; C entry point");
+            this.emitLine("define i32 @main() {");
+            this.indent = this.indent + 1;
+            this.emitLine("entry:");
+            this.emitLine("  call void @" + mainClass + ".main()");
+            this.emitLine("  ret i32 0");
+            this.indent = this.indent - 1;
+            this.emitLine("}");
+            this.emitLine("");
+        }
+        
+        // 生成全局字符串声明并插入到 target triple 之后
+        // 参考 EOL 0.1.0: 全局字符串在 target triple 行后、declare 之前
+        if (this.stringCount > 0) {
+            String globals = this.generateGlobalStrings();
+            String fullOutput = this.output.toString();
+            
+            // 找到第3个换行符（target triple 行后的空行之后）
+            int pos = 0;
+            int newlines = 0;
+            while (pos < fullOutput.length() && newlines < 3) {
+                if (fullOutput.charAt(pos) == '\n') {
+                    newlines = newlines + 1;
+                }
+                pos = pos + 1;
+            }
+            
+            // 分割并插入全局字符串
+            String before = fullOutput.substring(0, pos);
+            String after = fullOutput.substring(pos, fullOutput.length());
+            return before + globals + after;
+        }
+        
+        return this.output.toString();
+    }
+    
+    // 检查类是否有main方法
+    private boolean hasMainMethod(ClassDecl classDecl) {
+        int i = 0;
+        while (i < classDecl.memberCount) {
+            ClassMember member = classDecl.members[i];
+            if (member.memberType == MemberType.METHOD) {
+                MethodDecl method = member.method;
+                if (method.name.equals("main") && 
+                    this.hasModifier(method.modifiers, method.modifierCount, Modifier.PUBLIC) &&
+                    this.hasModifier(method.modifiers, method.modifierCount, Modifier.STATIC)) {
+                    return true;
+                }
+            }
+            i = i + 1;
+        }
+        return false;
+    }
+    
+    // 检查是否有指定修饰符
+    private boolean hasModifier(int[] modifiers, int count, int modifier) {
+        int i = 0;
+        while (i < count) {
+            if (modifiers[i] == modifier) {
+                return true;
+            }
+            i = i + 1;
+        }
+        return false;
+    }
+    
+    // 生成字符串拼接函数
+    private void generateStringConcat() {
+        this.emitLine("define i8* @__eol_string_concat(i8* %a, i8* %b) {");
+        this.emitLine("entry:");
+        this.emitLine("  ; 空指针安全检查：null → 空字符串 \"\"");
+        this.emitLine("  %a_is_null = icmp eq i8* %a, null");
+        this.emitLine("  %a_ptr = select i1 %a_is_null,");
+        this.emitLine("    i8* getelementptr ([1 x i8], [1 x i8]* @.eol_empty_str, i64 0, i64 0),");
+        this.emitLine("    i8* %a");
+        this.emitLine("  ");
+        this.emitLine("  %b_is_null = icmp eq i8* %b, null");
+        this.emitLine("  %b_ptr = select i1 %b_is_null,");
+        this.emitLine("    i8* getelementptr ([1 x i8], [1 x i8]* @.eol_empty_str, i64 0, i64 0),");
+        this.emitLine("    i8* %b");
+        this.emitLine("  ");
+        this.emitLine("  ; 计算长度");
+        this.emitLine("  %len_a = call i64 @strlen(i8* %a_ptr)");
+        this.emitLine("  %len_b = call i64 @strlen(i8* %b_ptr)");
+        this.emitLine("  %total_len = add i64 %len_a, %len_b");
+        this.emitLine("  %buf_size = add i64 %total_len, 1  ; +1 for '\\0'");
+        this.emitLine("  ");
+        this.emitLine("  ; 内存分配");
+        this.emitLine("  %result = call i8* @malloc(i64 %buf_size)");
+        this.emitLine("  ");
+        this.emitLine("  ; malloc 失败保护：返回空字符串而非崩溃");
+        this.emitLine("  %is_null = icmp eq i8* %result, null");
+        this.emitLine("  br i1 %is_null, label %fail, label %copy");
+        this.emitLine("  ");
+        this.emitLine("fail:");
+        this.emitLine("  ret i8* getelementptr ([1 x i8], [1 x i8]* @.eol_empty_str, i64 0, i64 0)");
+        this.emitLine("  ");
+        this.emitLine("copy:");
+        this.emitLine("  ; 快速内存复制（LLVM 会优化为 SSE/AVX 或 rep movsb）");
+        this.emitLine("  call void @llvm.memcpy.p0i8.p0i8.i64(");
+        this.emitLine("    i8* %result,");
+        this.emitLine("    i8* %a_ptr,");
+        this.emitLine("    i64 %len_a,");
+        this.emitLine("    i1 false");
+        this.emitLine("  )");
+        this.emitLine("  ");
+        this.emitLine("  ; 复制 b 到 offset = len_a");
+        this.emitLine("  %dest_b = getelementptr i8, i8* %result, i64 %len_a");
+        this.emitLine("  call void @llvm.memcpy.p0i8.p0i8.i64(");
+        this.emitLine("    i8* %dest_b,");
+        this.emitLine("    i8* %b_ptr,");
+        this.emitLine("    i64 %len_b,");
+        this.emitLine("    i1 false");
+        this.emitLine("  )");
+        this.emitLine("  ");
+        this.emitLine("  ; 写入 null terminator");
+        this.emitLine("  %end_ptr = getelementptr i8, i8* %result, i64 %total_len");
+        this.emitLine("  store i8 0, i8* %end_ptr");
+        this.emitLine("  ");
+        this.emitLine("  ret i8* %result");
+        this.emitLine("}");
+        this.emitLine("");
+    }
+    
+    // 生成全局字符串声明
+    private String generateGlobalStrings() {
+        StringBuilder globals = new StringBuilder();
+        int i = 0;
+        while (i < this.stringCount) {
+            String key = this.stringKeys[i];
+            String name = this.stringValues[i];
+            String escaped = this.escapeString(key);
+            int len = key.length() + 1;
+            globals.append(name);
+            globals.append(" = private unnamed_addr constant [");
+            globals.append((long)len);
+            globals.append(" x i8] c\"");
+            globals.append(escaped);
+            globals.append("\\00\", align 1\n");
+            i = i + 1;
+        }
+        if (this.stringCount > 0) {
+            globals.append("\n");
+        }
+        return globals.toString();
+    }
+    
+    // 转义字符串
+    private String escapeString(String s) {
+        StringBuilder result = new StringBuilder();
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            if (c == '\\') {
+                result.append("\\\\");
+            } else if (c == '"') {
+                result.append("\\\"");
+            } else if (c == '\n') {
+                result.append("\\0A");
+            } else if (c == '\r') {
+                result.append("\\0D");
+            } else if (c == '\t') {
+                result.append("\\09");
+            } else {
+                result.append(c);
+            }
+            i = i + 1;
+        }
+        return result.toString();
+    }
+    
+    // 发射文件头
+    private void emitHeader() {
+        this.emitLine("; EOL (Ethernos Object Language) Generated LLVM IR");
+        this.emitLine("target triple = \"x86_64-pc-windows-msvc\"");
+        this.emitLine("");
+    }
+    
+    // 发射一行代码
+    private void emitLine(String line) {
+        if (line.length() > 0) {
+            int i = 0;
+            while (i < this.indent) {
+                this.output.append("  ");
+                i = i + 1;
+            }
+        }
+        this.output.append(line);
+        this.output.append("\n");
+    }
+    
+    // 生成新标签
+    private String newLabel(String prefix) {
+        String label = prefix + "." + (string)(long)this.labelCounter;
+        this.labelCounter = this.labelCounter + 1;
+        return label;
+    }
+    
+    // 生成新临时变量
+    private String newTemp() {
+        String temp = "%t" + (string)(long)this.tempCounter;
+        this.tempCounter = this.tempCounter + 1;
+        return temp;
+    }
+    
+    // 获取或创建字符串常量
+    private String getOrCreateStringConstant(String s) {
+        // 查找已存在的字符串
+        int i = 0;
+        while (i < this.stringCount) {
+            if (this.stringKeys[i].equals(s)) {
+                return this.stringValues[i];
+            }
+            i = i + 1;
+        }
+        
+        // 创建新的字符串常量
+        String name = "@.str." + (string)(long)this.globalCounter;
+        this.globalCounter = this.globalCounter + 1;
+        
+        this.stringKeys[this.stringCount] = s;
+        this.stringValues[this.stringCount] = name;
+        this.stringCount = this.stringCount + 1;
+        
+        return name;
+    }
+    
+    // 存储变量类型
+    private void setVarType(String name, String type) {
+        // 查找是否已存在
+        int i = 0;
+        while (i < this.varCount) {
+            if (this.varNames[i].equals(name)) {
+                this.varTypes[i] = type;
+                return;
+            }
+            i = i + 1;
+        }
+        
+        // 添加新变量
+        this.varNames[this.varCount] = name;
+        this.varTypes[this.varCount] = type;
+        this.varCount = this.varCount + 1;
+    }
+    
+    // 获取变量类型
+    private String getVarType(String name) {
+        int i = 0;
+        while (i < this.varCount) {
+            if (this.varNames[i].equals(name)) {
+                return this.varTypes[i];
+            }
+            i = i + 1;
+        }
+        return "i64"; // 默认类型
+    }
+    
+    // 生成类
+    private void generateClass(ClassDecl classDecl) {
+        int i = 0;
+        while (i < classDecl.memberCount) {
+            ClassMember member = classDecl.members[i];
+            if (member.memberType == MemberType.METHOD) {
+                MethodDecl method = member.method;
+                if (!this.hasModifier(method.modifiers, method.modifierCount, Modifier.NATIVE)) {
+                    this.generateMethod(classDecl.name, method);
+                }
+            }
+            i = i + 1;
+        }
+    }
+    
+    // 生成方法
+    private void generateMethod(String className, MethodDecl method) {
+        String fnName = className + "." + method.name;
+        this.currentFunction = fnName;
+        
+        // 重置计数器
+        this.tempCounter = 0;
+        this.varCount = 0;
+        
+        // 函数签名
+        String retType = this.typeToLLVM(method.returnType);
+        
+        this.output.append("define ");
+        this.output.append(retType);
+        this.output.append(" @");
+        this.output.append(fnName);
+        this.output.append("(");
+        
+        // 参数
+        int i = 0;
+        while (i < method.paramCount) {
+            if (i > 0) {
+                this.output.append(", ");
+            }
+            ParameterInfo param = method.params[i];
+            String paramType = this.typeToLLVM(param.paramType);
+            this.output.append(paramType);
+            this.output.append(" %");
+            this.output.append(className);
+            this.output.append(".");
+            this.output.append(param.name);
+            i = i + 1;
+        }
+        
+        this.output.append(") {\n");
+        this.indent = 1;
+        
+        // 入口标签
+        this.emitLine("entry:");
+        
+        // 为参数分配局部变量
+        i = 0;
+        while (i < method.paramCount) {
+            ParameterInfo param = method.params[i];
+            String paramType = this.typeToLLVM(param.paramType);
+            this.emitLine("  %" + param.name + " = alloca " + paramType);
+            this.emitLine("  store " + paramType + " %" + className + "." + param.name + ", " + paramType + "* %" + param.name);
+            this.setVarType(param.name, paramType);
+            i = i + 1;
+        }
+        
+        // 生成方法体
+        if (method.body != null) {
+            this.generateBlock(method.body);
+        }
+        
+        // 隐式返回
+        if (method.returnType.typeKind == Type.VOID) {
+            this.emitLine("  ret void");
+        }
+        
+        this.indent = 0;
+        this.emitLine("}");
+        this.emitLine("");
+    }
+    
+    // 生成代码块
+    private void generateBlock(Block block) {
+        int i = 0;
+        while (i < block.stmtCount) {
+            this.generateStatement(block.statements[i]);
+            i = i + 1;
+        }
+    }
+    
+    // 生成语句
+    private void generateStatement(Stmt stmt) {
+        if (stmt.stmtType == StmtType.EXPR) {
+            this.generateExpression(stmt.expr);
+        } else if (stmt.stmtType == StmtType.VAR_DECL) {
+            this.generateVarDecl(stmt.varDecl);
+        } else if (stmt.stmtType == StmtType.RETURN) {
+            this.generateReturn(stmt.returnStmt);
+        } else if (stmt.stmtType == StmtType.BLOCK) {
+            this.generateBlock(stmt.block);
+        } else if (stmt.stmtType == StmtType.IF) {
+            this.generateIfStatement(stmt.ifStmt);
+        } else if (stmt.stmtType == StmtType.WHILE) {
+            this.generateWhileStatement(stmt.whileStmt);
+        }
+    }
+    
+    // 生成变量声明
+    private void generateVarDecl(VarDecl varDecl) {
+        String varType = this.typeToLLVM(varDecl.varType);
+        this.emitLine("  %" + varDecl.name + " = alloca " + varType);
+        this.setVarType(varDecl.name, varType);
+        
+        if (varDecl.initializer != null) {
+            String value = this.generateExpression(varDecl.initializer);
+            String val = this.parseValue(value);
+            this.emitLine("  store " + varType + " " + val + ", " + varType + "* %" + varDecl.name);
+        }
+    }
+    
+    // 生成return语句
+    private void generateReturn(ReturnStmt returnStmt) {
+        if (returnStmt.value != null) {
+            String value = this.generateExpression(returnStmt.value);
+            String val = this.parseValue(value);
+            String type = this.parseType(value);
+            this.emitLine("  ret " + type + " " + val);
+        } else {
+            this.emitLine("  ret void");
+        }
+    }
+    
+    // 生成if语句
+    private void generateIfStatement(IfStmt ifStmt) {
+        String thenLabel = this.newLabel("then");
+        String elseLabel = this.newLabel("else");
+        String mergeLabel = this.newLabel("ifmerge");
+        
+        String cond = this.generateExpression(ifStmt.condition);
+        String condVal = this.parseValue(cond);
+        String condReg = this.newTemp();
+        this.emitLine("  " + condReg + " = icmp ne i1 " + condVal + ", 0");
+        
+        if (ifStmt.elseBranch != null) {
+            this.emitLine("  br i1 " + condReg + ", label %" + thenLabel + ", label %" + elseLabel);
+        } else {
+            this.emitLine("  br i1 " + condReg + ", label %" + thenLabel + ", label %" + mergeLabel);
+        }
+        
+        // then块
+        this.emitLine(thenLabel + ":");
+        this.generateStatement(ifStmt.thenBranch);
+        this.emitLine("  br label %" + mergeLabel);
+        
+        // else块
+        if (ifStmt.elseBranch != null) {
+            this.emitLine(elseLabel + ":");
+            this.generateStatement(ifStmt.elseBranch);
+            this.emitLine("  br label %" + mergeLabel);
+        }
+        
+        // merge块
+        this.emitLine(mergeLabel + ":");
+    }
+    
+    // 生成while语句
+    private void generateWhileStatement(WhileStmt whileStmt) {
+        String condLabel = this.newLabel("while.cond");
+        String bodyLabel = this.newLabel("while.body");
+        String endLabel = this.newLabel("while.end");
+        
+        this.emitLine("  br label %" + condLabel);
+        
+        // 条件块
+        this.emitLine(condLabel + ":");
+        String cond = this.generateExpression(whileStmt.condition);
+        String condVal = this.parseValue(cond);
+        String condReg = this.newTemp();
+        this.emitLine("  " + condReg + " = icmp ne i1 " + condVal + ", 0");
+        this.emitLine("  br i1 " + condReg + ", label %" + bodyLabel + ", label %" + endLabel);
+        
+        // 循环体
+        this.emitLine(bodyLabel + ":");
+        this.generateStatement(whileStmt.body);
+        this.emitLine("  br label %" + condLabel);
+        
+        // 结束块
+        this.emitLine(endLabel + ":");
+    }
+    
+    // 生成表达式
+    private String generateExpression(Expr expr) {
+        if (expr.exprType == ExprType.LITERAL) {
+            return this.generateLiteral(expr.literal);
+        } else if (expr.exprType == ExprType.IDENTIFIER) {
+            return this.generateIdentifier(expr.identifier);
+        } else if (expr.exprType == ExprType.BINARY) {
+            return this.generateBinaryExpression(expr.binary);
+        } else if (expr.exprType == ExprType.UNARY) {
+            return this.generateUnaryExpression(expr.unary);
+        } else if (expr.exprType == ExprType.CALL) {
+            return this.generateCallExpression(expr.call);
+        } else if (expr.exprType == ExprType.ASSIGNMENT) {
+            return this.generateAssignment(expr.assignment);
+        }
+        return "i64 0";
+    }
+    
+    // 生成字面量
+    private String generateLiteral(LiteralValue lit) {
+        if (lit.literalType == LiteralValue.INT) {
+            return "i64 " + lit.intValue;
+        } else if (lit.literalType == LiteralValue.FLOAT) {
+            return "double " + lit.floatValue;
+        } else if (lit.literalType == LiteralValue.BOOL) {
+            return "i1 " + (lit.boolValue ? 1 : 0);
+        } else if (lit.literalType == LiteralValue.STRING) {
+            String globalName = this.getOrCreateStringConstant(lit.stringValue);
+            String temp = this.newTemp();
+            int len = lit.stringValue.length() + 1;
+            this.emitLine("  " + temp + " = getelementptr [" + len + " x i8], [" + len + " x i8]* " + globalName + ", i64 0, i64 0");
+            return "i8* " + temp;
+        } else if (lit.literalType == LiteralValue.CHAR) {
+            return "i8 " + (int)lit.charValue;
+        } else if (lit.literalType == LiteralValue.NULL) {
+            return "i64 0";
+        }
+        return "i64 0";
+    }
+    
+    // 生成标识符
+    private String generateIdentifier(String name) {
+        String temp = this.newTemp();
+        String varType = this.getVarType(name);
+        this.emitLine("  " + temp + " = load " + varType + ", " + varType + "* %" + name + ", align 8");
+        return varType + " " + temp;
+    }
+    
+    // 生成二元表达式
+    private String generateBinaryExpression(BinaryExpr bin) {
+        String left = this.generateExpression(bin.left);
+        String right = this.generateExpression(bin.right);
+        
+        String leftType = this.parseType(left);
+        String leftVal = this.parseValue(left);
+        String rightType = this.parseType(right);
+        String rightVal = this.parseValue(right);
+        
+        String temp = this.newTemp();
+        
+        if (bin.op == BinaryOp.ADD) {
+            // 字符串拼接
+            if (leftType.equals("i8*") && rightType.equals("i8*")) {
+                this.emitLine("  " + temp + " = call i8* @__eol_string_concat(i8* " + leftVal + ", i8* " + rightVal + ")");
+                return "i8* " + temp;
+            } else if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = add " + leftType + " " + leftVal + ", " + rightVal);
+                return leftType + " " + temp;
+            } else {
+                this.emitLine("  " + temp + " = fadd " + leftType + " " + leftVal + ", " + rightVal);
+                return leftType + " " + temp;
+            }
+        } else if (bin.op == BinaryOp.SUB) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = sub " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = fsub " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return leftType + " " + temp;
+        } else if (bin.op == BinaryOp.MUL) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = mul " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = fmul " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return leftType + " " + temp;
+        } else if (bin.op == BinaryOp.DIV) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = sdiv " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = fdiv " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return leftType + " " + temp;
+        } else if (bin.op == BinaryOp.MOD) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = srem " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = frem " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return leftType + " " + temp;
+        } else if (bin.op == BinaryOp.EQ) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = icmp eq " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = fcmp oeq " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return "i1 " + temp;
+        } else if (bin.op == BinaryOp.NE) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = icmp ne " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = fcmp one " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return "i1 " + temp;
+        } else if (bin.op == BinaryOp.LT) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = icmp slt " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = fcmp olt " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return "i1 " + temp;
+        } else if (bin.op == BinaryOp.LE) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = icmp sle " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = fcmp ole " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return "i1 " + temp;
+        } else if (bin.op == BinaryOp.GT) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = icmp sgt " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = fcmp ogt " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return "i1 " + temp;
+        } else if (bin.op == BinaryOp.GE) {
+            if (leftType.startsWith("i")) {
+                this.emitLine("  " + temp + " = icmp sge " + leftType + " " + leftVal + ", " + rightVal);
+            } else {
+                this.emitLine("  " + temp + " = fcmp oge " + leftType + " " + leftVal + ", " + rightVal);
+            }
+            return "i1 " + temp;
+        } else if (bin.op == BinaryOp.AND) {
+            this.emitLine("  " + temp + " = and " + leftType + " " + leftVal + ", " + rightVal);
+            return "i1 " + temp;
+        } else if (bin.op == BinaryOp.OR) {
+            this.emitLine("  " + temp + " = or " + leftType + " " + leftVal + ", " + rightVal);
+            return "i1 " + temp;
+        } else if (bin.op == BinaryOp.BIT_AND) {
+            this.emitLine("  " + temp + " = and " + leftType + " " + leftVal + ", " + rightVal);
+            return leftType + " " + temp;
+        } else if (bin.op == BinaryOp.BIT_OR) {
+            this.emitLine("  " + temp + " = or " + leftType + " " + leftVal + ", " + rightVal);
+            return leftType + " " + temp;
+        } else if (bin.op == BinaryOp.BIT_XOR) {
+            this.emitLine("  " + temp + " = xor " + leftType + " " + leftVal + ", " + rightVal);
+            return leftType + " " + temp;
+        } else if (bin.op == BinaryOp.SHL) {
+            this.emitLine("  " + temp + " = shl " + leftType + " " + leftVal + ", " + rightVal);
+            return leftType + " " + temp;
+        } else if (bin.op == BinaryOp.SHR) {
+            this.emitLine("  " + temp + " = ashr " + leftType + " " + leftVal + ", " + rightVal);
+            return leftType + " " + temp;
+        } else if (bin.op == BinaryOp.UNSIGNED_SHR) {
+            this.emitLine("  " + temp + " = lshr " + leftType + " " + leftVal + ", " + rightVal);
+            return leftType + " " + temp;
+        }
+        
+        return "i64 " + temp;
+    }
+    
+    // 生成一元表达式
+    private String generateUnaryExpression(UnaryExpr unary) {
+        String operand = this.generateExpression(unary.operand);
+        String opType = this.parseType(operand);
+        String opVal = this.parseValue(operand);
+        String temp = this.newTemp();
+        
+        if (unary.op == UnaryOp.NEG) {
+            if (opType.startsWith("i")) {
+                this.emitLine("  " + temp + " = sub " + opType + " 0, " + opVal);
+            } else {
+                this.emitLine("  " + temp + " = fneg " + opType + " " + opVal);
+            }
+            return opType + " " + temp;
+        } else if (unary.op == UnaryOp.NOT) {
+            this.emitLine("  " + temp + " = xor " + opType + " " + opVal + ", 1");
+            return "i1 " + temp;
+        } else if (unary.op == UnaryOp.BIT_NOT) {
+            this.emitLine("  " + temp + " = xor " + opType + " " + opVal + ", -1");
+            return opType + " " + temp;
+        }
+        
+        return "i64 " + temp;
+    }
+    
+    // 生成函数调用
+    private String generateCallExpression(CallExpr call) {
+        // 检查是否是print/println
+        if (call.callee.exprType == ExprType.IDENTIFIER) {
+            String name = call.callee.identifier;
+            if (name.equals("print")) {
+                return this.generatePrintCall(call.args, call.argCount, false);
+            } else if (name.equals("println")) {
+                return this.generatePrintCall(call.args, call.argCount, true);
+            }
+        }
+        
+        // 普通函数调用
+        String fnName = "";
+        if (call.callee.exprType == ExprType.IDENTIFIER) {
+            fnName = call.callee.identifier;
+        } else if (call.callee.exprType == ExprType.MEMBER_ACCESS) {
+            MemberAccessExpr member = call.callee.memberAccess;
+            if (member.object.exprType == ExprType.IDENTIFIER) {
+                fnName = member.object.identifier + "." + member.member;
+            }
+        }
+        
+        // 生成参数
+        StringBuilder argsBuilder = new StringBuilder();
+        int i = 0;
+        while (i < call.argCount) {
+            if (i > 0) {
+                argsBuilder.append(", ");
+            }
+            String arg = this.generateExpression(call.args[i]);
+            argsBuilder.append(arg);
+            i = i + 1;
+        }
+        
+        String temp = this.newTemp();
+        this.emitLine("  " + temp + " = call i64 @" + fnName + "(" + argsBuilder.toString() + ")");
+        return "i64 " + temp;
+    }
+    
+    // 生成print调用
+    private String generatePrintCall(Expr[] args, int argCount, boolean newline) {
+        if (argCount == 0) {
+            return "i64 0";
+        }
+        
+        Expr firstArg = args[0];
+        
+        // 字符串字面量
+        if (firstArg.exprType == ExprType.LITERAL && firstArg.literal.literalType == LiteralValue.STRING) {
+            String s = firstArg.literal.stringValue;
+            String globalName = this.getOrCreateStringConstant(s);
+            String fmtStr = newline ? "%s\n" : "%s";
+            String fmtName = this.getOrCreateStringConstant(fmtStr);
+            int len = s.length() + 1;
+            int fmtLen = fmtStr.length() + 1;
+            
+            String strPtr = this.newTemp();
+            String fmtPtr = this.newTemp();
+            
+            this.emitLine("  " + strPtr + " = getelementptr [" + len + " x i8], [" + len + " x i8]* " + globalName + ", i64 0, i64 0");
+            this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
+            this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i8* " + strPtr + ")");
+        } else if (firstArg.exprType == ExprType.LITERAL && firstArg.literal.literalType == LiteralValue.INT) {
+            // 整数
+            String value = this.generateExpression(firstArg);
+            String val = this.parseValue(value);
+                String fmtStr = newline ? "%ld\n" : "%ld";
+            String fmtName = this.getOrCreateStringConstant(fmtStr);
+            int fmtLen = fmtStr.length() + 1;
+            
+            String fmtPtr = this.newTemp();
+            this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
+            this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i64 " + val + ")");
+        } else {
+            // 通用表达式
+            String value = this.generateExpression(firstArg);
+            String type = this.parseType(value);
+            String val = this.parseValue(value);
+            
+            if (type.equals("i8*")) {
+                String fmtStr = newline ? "%s\n" : "%s";
+                String fmtName = this.getOrCreateStringConstant(fmtStr);
+                int fmtLen = fmtStr.length() + 1;
+                String fmtPtr = this.newTemp();
+                this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
+                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i8* " + val + ")");
+            } else if (type.startsWith("i")) {
+            String fmtStr = newline ? "%ld\n" : "%ld";
+                String fmtName = this.getOrCreateStringConstant(fmtStr);
+                int fmtLen = fmtStr.length() + 1;
+                String fmtPtr = this.newTemp();
+                this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
+                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i64 " + val + ")");
+            } else if (type.equals("double") || type.equals("float")) {
+                String fmtStr = newline ? "%f\n" : "%f";
+                String fmtName = this.getOrCreateStringConstant(fmtStr);
+                int fmtLen = fmtStr.length() + 1;
+                String fmtPtr = this.newTemp();
+                this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
+                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", double " + val + ")");
+            }
+        }
+        
+        return "i64 0";
+    }
+    
+    // 生成赋值
+    private String generateAssignment(AssignmentExpr assign) {
+        String value = this.generateExpression(assign.value);
+        String val = this.parseValue(value);
+        
+        if (assign.target.exprType == ExprType.IDENTIFIER) {
+            String name = assign.target.identifier;
+            String varType = this.getVarType(name);
+            this.emitLine("  store " + varType + " " + val + ", " + varType + "* %" + name);
+            return value;
+        }
+        
+        return "i64 0";
+    }
+    
+    // 解析类型和值
+    private String parseType(String typedVal) {
+        int spaceIdx = -1;
+        int i = 0;
+        while (i < typedVal.length()) {
+            if (typedVal.charAt(i) == ' ') {
+                spaceIdx = i;
+                break;
+            }
+            i = i + 1;
+        }
+        if (spaceIdx > 0) {
+            return typedVal.substring(0, spaceIdx);
+        }
+        return "i64";
+    }
+    
+    private String parseValue(String typedVal) {
+        int spaceIdx = -1;
+        int i = 0;
+        while (i < typedVal.length()) {
+            if (typedVal.charAt(i) == ' ') {
+                spaceIdx = i;
+                break;
+            }
+            i = i + 1;
+        }
+        if (spaceIdx > 0 && spaceIdx + 1 < typedVal.length()) {
+            return typedVal.substring(spaceIdx + 1);
+        }
+        return typedVal;
+    }
+    
+    // 类型转换
+    private String typeToLLVM(Type ty) {
+        if (ty.typeKind == Type.VOID) {
+            return "void";
+        } else if (ty.typeKind == Type.INT32) {
+            return "i32";
+        } else if (ty.typeKind == Type.INT64) {
+            return "i64";
+        } else if (ty.typeKind == Type.FLOAT32) {
+            return "float";
+        } else if (ty.typeKind == Type.FLOAT64) {
+            return "double";
+        } else if (ty.typeKind == Type.BOOL) {
+            return "i1";
+        } else if (ty.typeKind == Type.STRING) {
+            return "i8*";
+        } else if (ty.typeKind == Type.CHAR) {
+            return "i8";
+        } else if (ty.typeKind == Type.OBJECT) {
+            return "i8*";
+        } else if (ty.typeKind == Type.ARRAY) {
+            return this.typeToLLVM(ty.elementType) + "*";
+        } else if (ty.typeKind == Type.FUNCTION) {
+            return "i8*";
+        }
+        return "i64";
+    }
+}
+
+
