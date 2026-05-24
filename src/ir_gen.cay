@@ -2,9 +2,12 @@
 // 时间复杂度: O(n) AST遍历
 // 磁盘IO: O(1) 缓冲写入
 
+#include <StringBuilder.cay>
 #include "error.cay"
 #include "token.cay"
 #include "ast.cay"
+
+using std::StringBuilder;
 
 // IR生成器
 public class IRGenerator {

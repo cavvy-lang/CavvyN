@@ -1,6 +1,7 @@
 // CavvyN0 主程序入口 - 完全对应EOL 0.1.0
 // 时间复杂度: O(n) 文件处理
 // 磁盘IO: O(n) 读写文件
+extern c_int strncmp(c_string s1, c_string s2, size_t n);
 
 #include <File.cay>
 #include "error.cay"
@@ -9,6 +10,9 @@
 #include "ast.cay"
 #include "parser.cay"
 #include "ir_gen.cay"
+
+using std::FileReader;
+using std::File;
 
 // 编译器主类
 public class Compiler {
