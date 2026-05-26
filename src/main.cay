@@ -4,44 +4,10 @@
 extern c_int strncmp(c_string s1, c_string s2, size_t n);
 
 #include <File.cay>
-#include "error.cay"
-#include "token.cay"
-#include "lexer.cay"
-#include "ast.cay"
-#include "parser.cay"
-#include "ir_gen.cay"
+#include "compiler.cay"
 
 using std::FileReader;
 using std::File;
-
-// 编译器主类
-public class Compiler {
-    // 编译源代码
-    public static String compile(String source) {
-        println("DEBUG: Starting lexer...");
-        // 词法分析
-        Lexer lexer = new Lexer(source);
-        Token[] tokens = lexer.tokenize();
-        println("DEBUG: Lexer done, tokens=" + tokens.length);
-
-        println("DEBUG: Starting parser...");
-        // 语法分析
-        Program program = Parser.parseTokens(tokens, tokens.length);
-        if (program == null) {
-            println("Error: Parsing failed");
-            return "";
-        }
-        println("DEBUG: Parser done");
-
-        println("DEBUG: Starting IR generation...");
-        // IR代码生成
-        IRGenerator generator = new IRGenerator();
-        String ir = generator.generate(program);
-        println("DEBUG: IR generation done");
-
-        return ir;
-    }
-}
 
 public class main {
     public static void print_usage() {

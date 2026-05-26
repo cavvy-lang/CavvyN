@@ -1,0 +1,182 @@
+// CavvyN0 编译器端到端测试
+// 对应 cargo test 中的集成测试
+// 模式: convention (harness=false) — 作为独立程序编译运行
+// 测试完整的 "source → IR" 编译流程
+
+// lexer.cay 内部已包含 token.cay
+// parser.cay 内部已包含 error.cay, token.cay, ast.cay
+// ir_gen.cay 内部已包含 error.cay, token.cay, ast.cay
+// 不要直接 include 避免路径不一致导致重复定义
+#include "../src/lexer.cay"
+#include "../src/parser.cay"
+#include "../src/ir_gen.cay"
+
+public class CompilerTests {
+    private static int testsPassed;
+    private static int testsFailed;
+
+    private static void pass(String testName) {
+        println("  PASS: " + testName);
+        testsPassed = testsPassed + 1;
+    }
+
+    private static void fail(String testName, String msg) {
+        println("  FAIL: " + testName + " - " + msg);
+        testsFailed = testsFailed + 1;
+    }
+
+    private static void assertContains(String testName, String haystack, String needle) {
+        int i = 0;
+        int needleLen = needle.length();
+        int haystackLen = haystack.length();
+
+        while (i <= haystackLen - needleLen) {
+            boolean found = true;
+            int j = 0;
+            while (j < needleLen) {
+                if (haystack.charAt(i + j) != needle.charAt(j)) {
+                    found = false;
+                    break;
+                }
+                j = j + 1;
+            }
+            if (found) {
+                pass(testName);
+                return;
+            }
+            i = i + 1;
+        }
+
+        fail(testName, "output does not contain: " + needle);
+    }
+
+    // 编译 Cavvy 源码 → LLVM IR 字符串
+    private static String compileSource(String source) {
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+
+        Program program = Parser.parseTokens(tokens, tokens.length);
+        if (program == null) {
+            println("  COMPILE ERROR: Parsing failed");
+            return "";
+        }
+
+        IRGenerator generator = new IRGenerator();
+        String ir = generator.generate(program);
+        return ir;
+    }
+
+    public static void main() {
+        testsPassed = 0;
+        testsFailed = 0;
+
+        println("");
+        println("=== CavvyN0 Compiler Tests (End-to-End) ===");
+        println("");
+
+        testCompileEmptyClass();
+        testCompileHelloWorld();
+        testCompileIntegerLiteral();
+        testCompileClassWithMethod();
+        testCompileWhileLoop();
+        testCompileIfElse();
+
+        println("");
+        println("=== Results: " + testsPassed + " passed, " + testsFailed + " failed ===");
+
+        if (testsFailed > 0) {
+            // exit(1) 表示失败
+            int x = 1;
+            x = x / (x - 1);
+        }
+    }
+
+    // 测试编译空类
+    private static void testCompileEmptyClass() {
+        println("Test: Compile Empty Class");
+
+        String source = "public class Empty {\n}\n";
+        String ir = compileSource(source);
+
+        // IR 应该包含文件头
+        assertContains("IR has target triple", ir, "target triple");
+        assertContains("IR has target x86", ir, "x86_64");
+        // 空类（无main方法）不生成C入口
+
+        println("");
+    }
+
+    // 测试编译 Hello World
+    private static void testCompileHelloWorld() {
+        println("Test: Compile Hello World");
+
+        String source = "public class Main {\n    public static void main() {\n        println(\"Hello, Cavvy!\");\n    }\n}\n";
+        String ir = compileSource(source);
+
+        assertContains("IR has target triple", ir, "target triple");
+        assertContains("IR has Main.main", ir, "@Main.main");
+        assertContains("IR has printf declare", ir, "@printf");
+        // 应该有 C 入口点
+        assertContains("IR has C entry point", ir, "@main");
+
+        println("");
+    }
+
+    // 测试编译整数运算
+    private static void testCompileIntegerLiteral() {
+        println("Test: Compile Integer Arithmetic");
+
+        String source = "public class Calc {\n    public static int add(int a, int b) {\n        return a + b;\n    }\n}\n";
+        String ir = compileSource(source);
+
+        assertContains("IR has Calc.add", ir, "@Calc.add");
+        // 应该包含算术运算 (add)
+        assertContains("IR has add instruction", ir, "add");
+
+        println("");
+    }
+
+    // 测试编译带方法的类
+    private static void testCompileClassWithMethod() {
+        println("Test: Compile Class with Method");
+
+        String source = "public class Counter {\n    private int count;\n    public void increment() {\n        count = count + 1;\n    }\n}\n";
+        String ir = compileSource(source);
+
+        assertContains("IR has Counter.increment", ir, "@Counter.increment");
+        // 应该包含 store 和 load 指令（字段访问）
+        assertContains("IR has store", ir, "store");
+
+        println("");
+    }
+
+    // 测试编译 while 循环
+    private static void testCompileWhileLoop() {
+        println("Test: Compile While Loop");
+
+        String source = "public class Loop {\n    public void count() {\n        long i = 0;\n        while (i < 10) {\n            i = i + 1;\n        }\n    }\n}\n";
+        String ir = compileSource(source);
+
+        assertContains("IR has Loop.count", ir, "@Loop.count");
+        // while 循环应该有标签
+        assertContains("IR has while label", ir, "while");
+        // 应该有比较指令
+        assertContains("IR has icmp", ir, "icmp");
+
+        println("");
+    }
+
+    // 测试编译 if-else
+    private static void testCompileIfElse() {
+        println("Test: Compile If-Else");
+
+        String source = "public class Test {\n    public void check(int x) {\n        if (x > 0) {\n            x = 1;\n        } else {\n            x = 0;\n        }\n    }\n}\n";
+        String ir = compileSource(source);
+
+        assertContains("IR has Test.check", ir, "@Test.check");
+        // 应该有分支标签
+        assertContains("IR has branch", ir, "br");
+
+        println("");
+    }
+}

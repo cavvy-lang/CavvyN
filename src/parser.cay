@@ -19,33 +19,33 @@ public class Parser {
     
     // 主解析函数
     public Program parse() {
-        println("DEBUG Parser: parse() started");
+        // println("DEBUG Parser: parse() started");
         Program program = new Program();
         
         while (!this.isAtEnd()) {
-            println("DEBUG Parser: in loop, pos=" + this.pos);
+            // println("DEBUG Parser: in loop, pos=" + this.pos);
             Token tok = this.currentToken();
             if (tok == null) {
-                println("DEBUG Parser: token is null, breaking");
+                // println("DEBUG Parser: token is null, breaking");
                 break;
             }
-            println("DEBUG Parser: token type=" + tok.type);
+            // println("DEBUG Parser: token type=" + tok.type);
             if (tok.type == TokenType.CLASS || tok.type == TokenType.PUBLIC) {
-                println("DEBUG Parser: parsing class...");
+                // println("DEBUG Parser: parsing class...");
                 ClassDecl classDecl = this.parseClass();
-                println("DEBUG Parser: class parsed");
+                // println("DEBUG Parser: class parsed");
                 program.addClass(classDecl);
             } else if (tok.type == TokenType.EOF) {
-                println("DEBUG Parser: EOF, breaking");
+                // println("DEBUG Parser: EOF, breaking");
                 break;
             } else {
                 // 跳过任何非类声明的token（如多余的RBRACE）
-                println("DEBUG Parser: skipping token");
+                // println("DEBUG Parser: skipping token");
                 this.advance();
             }
         }
         
-        println("DEBUG Parser: parse() done");
+        // println("DEBUG Parser: parse() done");
         return program;
     }
     

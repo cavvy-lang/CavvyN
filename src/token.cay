@@ -117,16 +117,16 @@ public class Token {
     }
     
     // 用于整数
-    public Token(int type, long intValue, SourceLocation loc) {
+    public Token(int type, long _intValue, SourceLocation loc) {
         this.type = type;
-        this.intValue = intValue;
+        this.intValue = _intValue;
         this.loc = loc;
     }
     
     // 用于浮点数
-    public Token(int type, double floatValue, SourceLocation loc, boolean isFloat) {
+    public Token(int type, double _floatValue, SourceLocation loc, boolean isFloat) {
         this.type = type;
-        this.floatValue = floatValue;
+        this.floatValue = _floatValue;
         this.loc = loc;
     }
     

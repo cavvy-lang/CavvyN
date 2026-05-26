@@ -1,0 +1,284 @@
+// CavvyN0 语法分析器测试
+// 对应 cargo test 中的 parser 测试
+// 模式: convention (harness=false) — 作为独立程序编译运行
+// exit(0) = 通过, exit(非0) = 失败
+
+// lexer.cay 内部已包含 token.cay
+// parser.cay 内部已包含 error.cay, token.cay, ast.cay
+#include "../src/lexer.cay"
+#include "../src/parser.cay"
+
+public class ParserTests {
+    private static int testsPassed;
+    private static int testsFailed;
+
+    private static void pass(String testName) {
+        println("  PASS: " + testName);
+        testsPassed = testsPassed + 1;
+    }
+
+    private static void fail(String testName, String msg) {
+        println("  FAIL: " + testName + " - " + msg);
+        testsFailed = testsFailed + 1;
+    }
+
+    private static void assertEqual(String testName, int expected, int actual) {
+        if (expected == actual) {
+            pass(testName);
+        } else {
+            fail(testName, "expected " + expected + ", got " + actual);
+        }
+    }
+
+    private static void assertEqualStr(String testName, String expected, String actual) {
+        if (expected.equals(actual)) {
+            pass(testName);
+        } else {
+            fail(testName, "expected \"" + expected + "\", got \"" + actual + "\"");
+        }
+    }
+
+    private static void assertTrue(String testName, boolean condition, String msg) {
+        if (condition) {
+            pass(testName);
+        } else {
+            fail(testName, msg);
+        }
+    }
+
+    // assertNotNull 使用 assertTrue 实现（CavvyN0 没有 Object 基类）
+    private static void assertProgram(String testName, Program p) {
+        if (p != null) {
+            pass(testName);
+        } else {
+            fail(testName, "program is null");
+        }
+    }
+
+    private static void assertBody(String testName, Block body) {
+        if (body != null) {
+            pass(testName);
+        } else {
+            fail(testName, "body is null");
+        }
+    }
+
+    public static void main() {
+        testsPassed = 0;
+        testsFailed = 0;
+
+        println("");
+        println("=== CavvyN0 Parser Tests ===");
+        println("");
+
+        testParseEmptyClass();
+        testParseClassWithField();
+        testParseClassWithMethod();
+        testParseClassWithMain();
+        testParseMultipleClasses();
+        testParseModifiers();
+        testParseIfStatement();
+        testParseWhileStatement();
+        testParseBinaryExpression();
+        testParseStringLiteral();
+
+        println("");
+        println("=== Results: " + testsPassed + " passed, " + testsFailed + " failed ===");
+
+        if (testsFailed > 0) {
+            int x = 1;
+            x = x / (x - 1);
+        }
+    }
+
+    private static void testParseEmptyClass() {
+        println("Test: Empty Class");
+
+        String source = "public class Empty {\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        assertEqual("class count", 1, program.classCount);
+        ClassDecl cls = program.classes[0];
+        assertEqualStr("class name", "Empty", cls.name);
+        assertEqual("class members", 0, cls.memberCount);
+        assertTrue("class has public modifier", cls.hasModifier(Modifier.PUBLIC), "expected public");
+
+        println("");
+    }
+
+    private static void testParseClassWithField() {
+        println("Test: Class with Field");
+
+        String source = "public class Data {\n    int value;\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        assertEqual("class count", 1, program.classCount);
+
+        ClassDecl cls = program.classes[0];
+        assertEqual("member count", 1, cls.memberCount);
+
+        ClassMember member = cls.members[0];
+        assertEqual("member type is field", MemberType.FIELD, member.memberType);
+        assertEqualStr("field name", "value", member.field.name);
+        assertEqual("field type is int", Type.INT32, member.field.fieldType.typeKind);
+
+        println("");
+    }
+
+    private static void testParseClassWithMethod() {
+        println("Test: Class with Method");
+
+        String source = "public class Calc {\n    public int add(int a, int b) {\n        return a + b;\n    }\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        assertEqual("class count", 1, program.classCount);
+
+        ClassDecl cls = program.classes[0];
+        assertEqual("member count", 1, cls.memberCount);
+
+        ClassMember member = cls.members[0];
+        assertEqual("member is method", MemberType.METHOD, member.memberType);
+        MethodDecl method = member.method;
+        assertEqualStr("method name", "add", method.name);
+        assertEqual("return type is int", Type.INT32, method.returnType.typeKind);
+        assertEqual("param count", 2, method.paramCount);
+        assertBody("method body not null", method.body);
+
+        println("");
+    }
+
+    private static void testParseClassWithMain() {
+        println("Test: Class with main()");
+
+        String source = "public class Main {\n    public static void main() {\n        int x = 42;\n    }\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        assertEqual("class count", 1, program.classCount);
+
+        ClassDecl cls = program.classes[0];
+        assertEqual("member count", 1, cls.memberCount);
+
+        ClassMember member = cls.members[0];
+        MethodDecl method = member.method;
+        assertEqualStr("method name", "main", method.name);
+        assertEqual("return type is void", Type.VOID, method.returnType.typeKind);
+        assertTrue("static modifier", method.hasModifier(Modifier.STATIC), "expected static");
+        assertTrue("public modifier", method.hasModifier(Modifier.PUBLIC), "expected public");
+        assertBody("method body not null", method.body);
+        assertEqual("body stmt count", 1, method.body.stmtCount);
+
+        println("");
+    }
+
+    private static void testParseMultipleClasses() {
+        println("Test: Multiple Classes");
+
+        String source = "public class First {\n}\n\npublic class Second {\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        assertEqual("class count", 2, program.classCount);
+        assertEqualStr("first class name", "First", program.classes[0].name);
+        assertEqualStr("second class name", "Second", program.classes[1].name);
+
+        println("");
+    }
+
+    private static void testParseModifiers() {
+        println("Test: Modifiers");
+
+        String source = "public static final class Const {\n    private int value;\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        ClassDecl cls = program.classes[0];
+        assertTrue("has public", cls.hasModifier(Modifier.PUBLIC), "");
+        assertTrue("has static", cls.hasModifier(Modifier.STATIC), "");
+        assertTrue("has final", cls.hasModifier(Modifier.FINAL), "");
+
+        ClassMember member = cls.members[0];
+        // 检查 field 有 private 修饰符——检查 modifier 数组
+        assertTrue("field has private", member.field.hasModifier(Modifier.PRIVATE), "");
+
+        println("");
+    }
+
+    private static void testParseIfStatement() {
+        println("Test: If Statement");
+
+        String source = "public class Test {\n    public void check(int x) {\n        if (x > 0) {\n            x = x - 1;\n        } else {\n            x = x + 1;\n        }\n    }\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        ClassDecl cls = program.classes[0];
+        MethodDecl method = cls.members[0].method;
+        assertTrue("method body has statements", method.body.stmtCount >= 1, "expected at least 1 statement");
+
+        println("");
+    }
+
+    private static void testParseWhileStatement() {
+        println("Test: While Statement");
+
+        String source = "public class Test {\n    public void loop() {\n        long i = 0;\n        while (i < 10) {\n            i = i + 1;\n        }\n    }\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        ClassDecl cls = program.classes[0];
+        assertEqualStr("class name", "Test", cls.name);
+        assertEqual("member count", 1, cls.memberCount);
+
+        println("");
+    }
+
+    private static void testParseBinaryExpression() {
+        println("Test: Binary Expression");
+
+        String source = "public class Test {\n    public int calc() {\n        return 1 + 2 * 3;\n    }\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        ClassDecl cls = program.classes[0];
+        MethodDecl method = cls.members[0].method;
+        assertBody("method body not null", method.body);
+
+        println("");
+    }
+
+    private static void testParseStringLiteral() {
+        println("Test: String Literal");
+
+        String source = "public class Test {\n    public void greet() {\n        String s = \"Hello\";\n    }\n}\n";
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+        Program program = Parser.parseTokens(tokens, tokens.length);
+
+        assertProgram("program not null", program);
+        ClassDecl cls = program.classes[0];
+        assertEqual("member count", 1, cls.memberCount);
+
+        println("");
+    }
+}

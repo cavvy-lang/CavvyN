@@ -1,0 +1,75 @@
+// CavvyN0: ir2exe — LLVM IR → Windows EXE
+// 对应 EOL 0.1.0 的 ir2exe / Cavvy 5.1 的 ir2exe
+// 通过 FFI 调用 system() 执行 clang 编译
+
+#include <File.cay>
+
+using std::File;
+
+// FFI: 调用系统命令
+extern {
+    c_int system(c_string command);
+}
+
+public class main {
+    public static void print_usage() {
+        println("Usage: ir2exe <input_file.ll> [output_file.exe]");
+        println("");
+        println("LLVM IR to Windows EXE Compiler");
+        println("Compiles .ll IR files to Windows executable (.exe)");
+    }
+
+    public static void main(String[] args) {
+        if (args.length < 2) {
+            print_usage();
+            return;
+        }
+
+        String inputFile = args[1];
+        String outputFile;
+        if (args.length >= 3) {
+            outputFile = args[2];
+        } else {
+            // 默认输出: 替换 .ll → .exe
+            outputFile = inputFile + ".exe";
+            // 尝试移除 .ll 后缀
+            int len = inputFile.length();
+            if (len > 3) {
+                String suffix = inputFile.substring(len - 3, len);
+                if (suffix.equals(".ll")) {
+                    outputFile = inputFile.substring(0, len - 3) + ".exe";
+                }
+            }
+        }
+
+        if (!File.exists(inputFile)) {
+            println("Error: Input file not found: " + inputFile);
+            return;
+        }
+
+        println("IR to EXE Compiler");
+        println("Input:  " + inputFile);
+        println("Output: " + outputFile);
+        println("");
+
+        // 构建 clang 命令
+        // 使用 MinGW-w64 target，-fuse-ld=lld 自动链接
+        String cmd = "clang \"" + inputFile + "\" -o \"" + outputFile + "\"";
+        cmd = cmd + " -target x86_64-w64-mingw32";
+        cmd = cmd + " -O2";
+        cmd = cmd + " -Wno-override-module";
+        cmd = cmd + " -fuse-ld=lld";
+
+        println("[I] Running: " + cmd);
+
+        int result = system(cmd);
+        if (result != 0) {
+            println("Error: clang compilation failed (exit code: " + result + ")");
+            return;
+        }
+
+        println("");
+        println("[+] Compilation successful!");
+        println("Generated: " + outputFile);
+    }
+}

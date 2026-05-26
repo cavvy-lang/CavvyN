@@ -1,0 +1,61 @@
+// CavvyN0: cay-ir — EOL source → LLVM IR
+// 对应 EOL 0.1.0 的 eolll / Cavvy 5.1 的 cay-ir
+
+#include <File.cay>
+#include "../compiler.cay"
+
+using std::FileReader;
+using std::File;
+
+public class main {
+    public static void print_usage() {
+        println("Usage: cay-ir <source_file.eol> [output_file.ll]");
+        println("");
+        println("Cavvy IR Compiler");
+        println("Compiles .eol source files to LLVM IR (.ll)");
+    }
+
+    public static void main(String[] args) {
+        if (args.length < 2) {
+            print_usage();
+            return;
+        }
+
+        String inputFile = args[1];
+        String outputFile;
+        if (args.length >= 3) {
+            outputFile = args[2];
+        } else {
+            outputFile = inputFile + ".ll";
+        }
+
+        if (!File.exists(inputFile)) {
+            println("Error: Input file not found: " + inputFile);
+            return;
+        }
+
+        FileReader reader = new FileReader(inputFile);
+        String source = reader.readToEnd();
+        reader.close();
+        if (source.length() == 0) {
+            println("Error: Failed to read input file or file is empty");
+            return;
+        }
+
+        String ir = Compiler.compile(source);
+        if (ir.length() == 0) {
+            println("Error: Compilation failed");
+            return;
+        }
+
+        bool written = File.writeAllText(outputFile, ir);
+        if (!written) {
+            println("Error: Failed to write output file: " + outputFile);
+            return;
+        }
+
+        println("Compilation successful!");
+        println("Input:  " + inputFile);
+        println("Output: " + outputFile);
+    }
+}

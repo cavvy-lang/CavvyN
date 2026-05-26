@@ -1,0 +1,335 @@
+// CavvyN0 词法分析器测试
+// 对应 cargo test 中的 lexer 测试
+// 模式: convention (harness=false) — 作为独立程序编译运行
+// exit(0) = 通过, exit(非0) = 失败
+
+// lexer.cay 内部已包含 token.cay，不要直接 include 避免路径不一致导致重复定义
+#include "../src/lexer.cay"
+
+public class LexerTests {
+    private static int testsPassed;
+    private static int testsFailed;
+
+    private static void assertEqual(String testName, int expected, int actual) {
+        if (expected != actual) {
+            println("  FAIL: " + testName);
+            println("    expected: " + expected + ", got: " + actual);
+            testsFailed = testsFailed + 1;
+        } else {
+            println("  PASS: " + testName + " (type=" + actual + ")");
+            testsPassed = testsPassed + 1;
+        }
+    }
+
+    private static void assertTokenText(String testName, String expected, Token tok) {
+        if (!expected.equals(tok.text)) {
+            println("  FAIL: " + testName);
+            println("    expected text: " + expected + ", got: " + tok.text);
+            testsFailed = testsFailed + 1;
+        } else {
+            println("  PASS: " + testName + " (text=" + tok.text + ")");
+            testsPassed = testsPassed + 1;
+        }
+    }
+
+    private static void assertBool(String testName, boolean condition, String msg) {
+        if (condition) {
+            println("  PASS: " + testName);
+            testsPassed = testsPassed + 1;
+        } else {
+            println("  FAIL: " + testName + " - " + msg);
+            testsFailed = testsFailed + 1;
+        }
+    }
+
+    public static void main() {
+        testsPassed = 0;
+        testsFailed = 0;
+
+        println("");
+        println("=== CavvyN0 Lexer Tests ===");
+        println("");
+
+        // 直接构造 Token 诊断：验证构造函是否正确存储 intValue
+        println("Test: Direct Token Constructor");
+        Token dt = new Token(TokenType.INT, 42, new SourceLocation(1, 1));
+        println("  Direct Token: type=" + dt.type + ", intValue=" + dt.intValue);
+        if (dt.intValue == 42) {
+            println("  PASS: constructor stores intValue correctly");
+            testsPassed = testsPassed + 1;
+        } else {
+            println("  FAIL: intValue is " + dt.intValue + ", expected 42");
+            testsFailed = testsFailed + 1;
+        }
+        println("");
+
+        testKeywords();
+        testIdentifiers();
+        testIntegers();
+        testStrings();
+        testOperators();
+        testComments();
+        testEmptySource();
+        testNewlineTracking();
+
+        println("");
+        println("=== Results: " + testsPassed + " passed, " + testsFailed + " failed ===");
+
+        if (testsFailed > 0) {
+            // exit(1) 表示失败
+            int x = 1;
+            x = x / (x - 1);  // 触发除零 panic 来表示失败
+        }
+    }
+
+    // 测试关键字识别
+    private static void testKeywords() {
+        println("Test: Keywords");
+
+        // public class
+        Lexer lexer1 = new Lexer("public class");
+        Token[] tokens1 = lexer1.tokenize();
+        assertEqual("public keyword", TokenType.PUBLIC, tokens1[0].type);
+        assertEqual("class keyword", TokenType.CLASS, tokens1[1].type);
+
+        // int, long, float, double
+        Lexer lexer2 = new Lexer("int long float double");
+        Token[] tokens2 = lexer2.tokenize();
+        assertEqual("int keyword", TokenType.INT, tokens2[0].type);
+        assertEqual("long keyword", TokenType.LONG, tokens2[1].type);
+        assertEqual("float keyword", TokenType.FLOAT, tokens2[2].type);
+        assertEqual("double keyword", TokenType.DOUBLE, tokens2[3].type);
+
+        // void, bool, string, char
+        Lexer lexer3 = new Lexer("void bool string char");
+        Token[] tokens3 = lexer3.tokenize();
+        assertEqual("void keyword", TokenType.VOID, tokens3[0].type);
+        assertEqual("bool keyword", TokenType.BOOL, tokens3[1].type);
+        assertEqual("string keyword", TokenType.STRING, tokens3[2].type);
+        assertEqual("char keyword", TokenType.CHAR, tokens3[3].type);
+
+        // static, private, protected, final, abstract
+        Lexer lexer4 = new Lexer("static private protected final abstract");
+        Token[] tokens4 = lexer4.tokenize();
+        assertEqual("static keyword", TokenType.STATIC, tokens4[0].type);
+        assertEqual("private keyword", TokenType.PRIVATE, tokens4[1].type);
+        assertEqual("protected keyword", TokenType.PROTECTED, tokens4[2].type);
+        assertEqual("final keyword", TokenType.FINAL, tokens4[3].type);
+        assertEqual("abstract keyword", TokenType.ABSTRACT, tokens4[4].type);
+
+        // if, else, while, for, return
+        Lexer lexer5 = new Lexer("if else while for return");
+        Token[] tokens5 = lexer5.tokenize();
+        assertEqual("if keyword", TokenType.IF, tokens5[0].type);
+        assertEqual("else keyword", TokenType.ELSE, tokens5[1].type);
+        assertEqual("while keyword", TokenType.WHILE, tokens5[2].type);
+        assertEqual("for keyword", TokenType.FOR, tokens5[3].type);
+        assertEqual("return keyword", TokenType.RETURN, tokens5[4].type);
+
+        // true, false, null, this, super, new
+        Lexer lexer6 = new Lexer("true false null this super new");
+        Token[] tokens6 = lexer6.tokenize();
+        assertEqual("true keyword", TokenType.TRUE, tokens6[0].type);
+        assertEqual("false keyword", TokenType.FALSE, tokens6[1].type);
+        assertEqual("null keyword", TokenType.NULL, tokens6[2].type);
+        assertEqual("this keyword", TokenType.THIS, tokens6[3].type);
+        assertEqual("super keyword", TokenType.SUPER, tokens6[4].type);
+        assertEqual("new keyword", TokenType.NEW, tokens6[5].type);
+
+        // break, continue
+        Lexer lexer7 = new Lexer("break continue");
+        Token[] tokens7 = lexer7.tokenize();
+        assertEqual("break keyword", TokenType.BREAK, tokens7[0].type);
+        assertEqual("continue keyword", TokenType.CONTINUE, tokens7[1].type);
+
+        println("");
+    }
+
+    // 测试标识符
+    private static void testIdentifiers() {
+        println("Test: Identifiers");
+
+        Lexer lexer = new Lexer("myVar _private x1 ClassName");
+        Token[] tokens = lexer.tokenize();
+
+        assertEqual("first identifier", TokenType.IDENTIFIER, tokens[0].type);
+        assertTokenText("myVar text", "myVar", tokens[0]);
+
+        assertEqual("second identifier", TokenType.IDENTIFIER, tokens[1].type);
+        assertTokenText("_private text", "_private", tokens[1]);
+
+        assertEqual("third identifier", TokenType.IDENTIFIER, tokens[2].type);
+        assertTokenText("x1 text", "x1", tokens[2]);
+
+        assertEqual("ClassName identifier", TokenType.IDENTIFIER, tokens[3].type);
+        assertTokenText("ClassName text", "ClassName", tokens[3]);
+
+        println("");
+    }
+
+    // 测试整数
+    private static void testIntegers() {
+        println("Test: Integers");
+
+        Lexer lexer1 = new Lexer("42");
+        Token[] tokens1 = lexer1.tokenize();
+        assertEqual("simple integer type", TokenType.INTEGER_LITERAL, tokens1[0].type);
+        assertBool("simple integer value", tokens1[0].intValue == 42, "value should be 42");
+
+        Lexer lexer2 = new Lexer("-10");
+        Token[] tokens2 = lexer2.tokenize();
+        assertEqual("negative integer type", TokenType.INTEGER_LITERAL, tokens2[0].type);
+        assertBool("negative integer value", tokens2[0].intValue == -10, "value should be -10");
+
+        Lexer lexer3 = new Lexer("0");
+        Token[] tokens3 = lexer3.tokenize();
+        assertEqual("zero type", TokenType.INTEGER_LITERAL, tokens3[0].type);
+        assertBool("zero value", tokens3[0].intValue == 0, "value should be 0");
+
+        Lexer lexer4 = new Lexer("1234567890");
+        Token[] tokens4 = lexer4.tokenize();
+        assertEqual("large integer type", TokenType.INTEGER_LITERAL, tokens4[0].type);
+
+        println("");
+    }
+
+    // 测试字符串字面量
+    private static void testStrings() {
+        println("Test: Strings");
+
+        Lexer lexer1 = new Lexer("\"hello\"");
+        Token[] tokens1 = lexer1.tokenize();
+        assertEqual("string literal type", TokenType.STRING_LITERAL, tokens1[0].type);
+        assertTokenText("string content", "hello", tokens1[0]);
+
+        Lexer lexer2 = new Lexer("\"Hello, World!\"");
+        Token[] tokens2 = lexer2.tokenize();
+        assertEqual("long string type", TokenType.STRING_LITERAL, tokens2[0].type);
+        assertTokenText("long string content", "Hello, World!", tokens2[0]);
+
+        // 空字符串
+        Lexer lexer3 = new Lexer("\"\"");
+        Token[] tokens3 = lexer3.tokenize();
+        assertEqual("empty string type", TokenType.STRING_LITERAL, tokens3[0].type);
+
+        println("");
+    }
+
+    // 测试运算符
+    private static void testOperators() {
+        println("Test: Operators");
+
+        // 算术运算符
+        Lexer lexer1 = new Lexer("+ - * / %");
+        Token[] tokens1 = lexer1.tokenize();
+        assertEqual("plus", TokenType.PLUS, tokens1[0].type);
+        assertEqual("minus", TokenType.MINUS, tokens1[1].type);
+        assertEqual("star", TokenType.STAR, tokens1[2].type);
+        assertEqual("slash", TokenType.SLASH, tokens1[3].type);
+        assertEqual("percent", TokenType.PERCENT, tokens1[4].type);
+
+        // 比较运算符
+        Lexer lexer2 = new Lexer("== != < <= > >=");
+        Token[] tokens2 = lexer2.tokenize();
+        assertEqual("eq_eq", TokenType.EQ_EQ, tokens2[0].type);
+        assertEqual("not_eq", TokenType.NOT_EQ, tokens2[1].type);
+        assertEqual("lt", TokenType.LT, tokens2[2].type);
+        assertEqual("le", TokenType.LE, tokens2[3].type);
+        assertEqual("gt", TokenType.GT, tokens2[4].type);
+        assertEqual("ge", TokenType.GE, tokens2[5].type);
+
+        // 逻辑运算符
+        Lexer lexer3 = new Lexer("&& || !");
+        Token[] tokens3 = lexer3.tokenize();
+        assertEqual("and_and", TokenType.AND_AND, tokens3[0].type);
+        assertEqual("or_or", TokenType.OR_OR, tokens3[1].type);
+        assertEqual("bang", TokenType.BANG, tokens3[2].type);
+
+        // 赋值运算符
+        Lexer lexer4 = new Lexer("+= -= *= /= %=");
+        Token[] tokens4 = lexer4.tokenize();
+        assertEqual("add_assign", TokenType.ADD_ASSIGN, tokens4[0].type);
+        assertEqual("sub_assign", TokenType.SUB_ASSIGN, tokens4[1].type);
+        assertEqual("mul_assign", TokenType.MUL_ASSIGN, tokens4[2].type);
+        assertEqual("div_assign", TokenType.DIV_ASSIGN, tokens4[3].type);
+        assertEqual("mod_assign", TokenType.MOD_ASSIGN, tokens4[4].type);
+
+        // 自增自减
+        Lexer lexer5 = new Lexer("++ --");
+        Token[] tokens5 = lexer5.tokenize();
+        assertEqual("inc", TokenType.INC, tokens5[0].type);
+        assertEqual("dec", TokenType.DEC, tokens5[1].type);
+
+        // 分隔符
+        Lexer lexer6 = new Lexer("( ) { } [ ] ; , . :");
+        Token[] tokens6 = lexer6.tokenize();
+        assertEqual("lparen", TokenType.LPAREN, tokens6[0].type);
+        assertEqual("rparen", TokenType.RPAREN, tokens6[1].type);
+        assertEqual("lbrace", TokenType.LBRACE, tokens6[2].type);
+        assertEqual("rbrace", TokenType.RBRACE, tokens6[3].type);
+        assertEqual("lbracket", TokenType.LBRACKET, tokens6[4].type);
+        assertEqual("rbracket", TokenType.RBRACKET, tokens6[5].type);
+        assertEqual("semicolon", TokenType.SEMICOLON, tokens6[6].type);
+        assertEqual("comma", TokenType.COMMA, tokens6[7].type);
+        assertEqual("dot", TokenType.DOT, tokens6[8].type);
+        assertEqual("colon", TokenType.COLON, tokens6[9].type);
+
+        println("");
+    }
+
+    // 测试注释
+    private static void testComments() {
+        println("Test: Comments");
+
+        // 单行注释
+        Lexer lexer1 = new Lexer("// this is a comment\npublic");
+        Token[] tokens1 = lexer1.tokenize();
+        assertEqual("single-line comment before keyword", TokenType.PUBLIC, tokens1[0].type);
+
+        // 多行注释
+        Lexer lexer2 = new Lexer("/* multi-line\ncomment */ public");
+        Token[] tokens2 = lexer2.tokenize();
+        assertEqual("multi-line comment before keyword", TokenType.PUBLIC, tokens2[0].type);
+
+        // 注释后的标识符
+        Lexer lexer3 = new Lexer("int x = 5; // initialize\nint y;");
+        Token[] tokens3 = lexer3.tokenize();
+        assertEqual("comment mid-line", TokenType.INT, tokens3[0].type);
+        assertEqual("after comment", TokenType.INT, tokens3[5].type);
+
+        println("");
+    }
+
+    // 测试空源代码
+    private static void testEmptySource() {
+        println("Test: Empty Source");
+
+        Lexer lexer1 = new Lexer("");
+        Token[] tokens1 = lexer1.tokenize();
+        // 应该只有 EOF token
+        assertBool("empty source has EOF", tokens1[0].type == TokenType.EOF, "expected EOF");
+
+        Lexer lexer2 = new Lexer("   \t\n  ");
+        Token[] tokens2 = lexer2.tokenize();
+        assertBool("whitespace only has EOF", tokens2[0].type == TokenType.EOF, "expected EOF");
+
+        println("");
+    }
+
+    // 测试行号追踪
+    private static void testNewlineTracking() {
+        println("Test: Newline Tracking");
+
+        Lexer lexer = new Lexer("int\nlong\nString");
+        Token[] tokens = lexer.tokenize();
+
+        assertBool("first token line 1", tokens[0].loc.line == 1, "expected line 1");
+        // int 是关键字，type 字段有值
+        assertBool("second token line 2", tokens[1].loc.line == 2, "expected line 2");
+        // long 是关键字
+        // String 也是关键字 (TokenType.STRING)
+        assertBool("third token line 3", tokens[2].loc.line == 3, "expected line 3");
+
+        println("");
+    }
+}

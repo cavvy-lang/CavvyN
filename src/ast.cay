@@ -159,6 +159,15 @@ public class FieldDecl {
         this.modifiers[this.modifierCount] = modifier;
         this.modifierCount = this.modifierCount + 1;
     }
+    
+    public boolean hasModifier(int modifier) {
+        for (int i = 0; i < this.modifierCount; i = i + 1) {
+            if (this.modifiers[i] == modifier) {
+                return true;
+            }
+        }
+        return false;
+    }
 }
 
 // 参数信息

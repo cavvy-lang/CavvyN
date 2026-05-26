@@ -1,0 +1,106 @@
+// CavvyN0: cayc — EOL source → Windows EXE (一站式编译)
+// 对应 EOL 0.1.0 的 eolc / Cavvy 5.1 的 cayc
+
+#include <File.cay>
+#include "../compiler.cay"
+
+using std::FileReader;
+using std::File;
+
+// FFI: 调用系统命令
+extern {
+    c_int system(c_string command);
+}
+
+public class main {
+    public static void print_usage() {
+        println("Usage: cayc <source_file.eol> [output_file.exe]");
+        println("");
+        println("Cavvy Compiler — One-stop compilation");
+        println("Compiles .eol source files directly to Windows executable (.exe)");
+    }
+
+    public static void main(String[] args) {
+        if (args.length < 2) {
+            print_usage();
+            return;
+        }
+
+        String inputFile = args[1];
+        String outputFile;
+        if (args.length >= 3) {
+            outputFile = args[2];
+        } else {
+            // 默认输出: 替换 .eol → .exe
+            outputFile = inputFile + ".exe";
+            int len = inputFile.length();
+            if (len > 4) {
+                String suffix = inputFile.substring(len - 4, len);
+                if (suffix.equals(".eol")) {
+                    outputFile = inputFile.substring(0, len - 4) + ".exe";
+                }
+            }
+        }
+
+        if (!File.exists(inputFile)) {
+            println("Error: Input file not found: " + inputFile);
+            return;
+        }
+
+        println("Cavvy Compiler");
+        println("Source: " + inputFile);
+        println("Output: " + outputFile);
+        println("");
+
+        // === Stage 1: EOL → IR ===
+        println("[1] EOL → IR compilation...");
+        FileReader reader = new FileReader(inputFile);
+        String source = reader.readToEnd();
+        reader.close();
+        if (source.length() == 0) {
+            println("Error: Failed to read input file or file is empty");
+            return;
+        }
+
+        String ir = Compiler.compile(source);
+        if (ir.length() == 0) {
+            println("Error: Compilation failed");
+            return;
+        }
+
+        // 写入临时 IR 文件
+        String irFile = outputFile + ".ll";
+        bool written = File.writeAllText(irFile, ir);
+        if (!written) {
+            println("Error: Failed to write IR file");
+            return;
+        }
+        println("  [+] EOL → IR completed");
+
+        // === Stage 2: IR → EXE ===
+        println("");
+        println("[2] IR → EXE compilation...");
+        String cmd = "clang \"" + irFile + "\" -o \"" + outputFile + "\"";
+        cmd = cmd + " -target x86_64-w64-mingw32";
+        cmd = cmd + " -O2";
+        cmd = cmd + " -Wno-override-module";
+        cmd = cmd + " -fuse-ld=lld";
+
+        int result = system(cmd);
+
+        // 清理临时 IR 文件
+        // File.delete(irFile) — 如果支持的话；否则忽略
+        // 暂时保留 IR 文件供调试
+
+        if (result != 0) {
+            println("  [-] IR→EXE compilation failed (exit code: " + result + ")");
+            println("  [I] IR file preserved: " + irFile);
+            return;
+        }
+
+        println("  [+] IR→EXE completed");
+        println("");
+        println("[+] Compilation successful!");
+        println("Generated: " + outputFile);
+    }
+}

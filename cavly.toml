@@ -1,11 +1,10 @@
 [package]
 name = "CavvyN"
 version = "0.1.0"
-description = "A Cavvy project"
+description = "Cavvy N0 — Cavvy 自举验证编译器"
 authors = []
 license = "GNU GPL v3"
-# license = "MIT"
-# project_type = "bin"  # bin（可执行）或 lib（库）
+project_type = "bin"   # bin（可执行）或 lib（库）
 main = "main.cay"
 src_dir = "src"
 target_dir = "target"
@@ -45,6 +44,51 @@ link_options = []
 # [ffi.libraries.sdl2.platform.linux]
 # lib = "SDL2"
 # path = "/usr/lib/x86_64-linux-gnu"
+
+[[bin]]
+name = "CavvyN"
+path = "src/main.cay"
+default_build = true
+test = true
+
+[[bin]]
+name = "cay-ir"
+path = "src/bin/cay-ir.cay"
+default_build = true
+test = false
+
+[[bin]]
+name = "ir2exe"
+path = "src/bin/ir2exe.cay"
+default_build = true
+test = false
+
+[[bin]]
+name = "cayc"
+path = "src/bin/cayc.cay"
+default_build = true
+test = false
+
+[[test]]
+name = "lexer"
+path = "tests/test_lexer.cay"
+harness = false
+
+[[test]]
+name = "parser"
+path = "tests/test_parser.cay"
+harness = false
+
+[[test]]
+name = "compiler"
+path = "tests/test_compiler.cay"
+harness = false
+
+[test-config]
+threads = 1         # 串行运行测试
+timeout_secs = 30   # 单个测试 30 秒超时
+fail_fast = false   # 即使失败也继续运行
+show_output = true  # 显示所有测试的输出
 
 [workspace]
 # 本地库项目路径列表

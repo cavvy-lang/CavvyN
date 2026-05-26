@@ -1,0 +1,33 @@
+// CavvyN0 编译器核心逻辑
+// 提取自 main.cay，供多个 bin 目标共用
+// 包含 lex → parse → IR gen 完整编译链
+
+#include "error.cay"
+#include "token.cay"
+#include "lexer.cay"
+#include "ast.cay"
+#include "parser.cay"
+#include "ir_gen.cay"
+
+// 编译器主类
+public class Compiler {
+    // 编译源代码 → LLVM IR 字符串
+    public static String compile(String source) {
+        // 词法分析
+        Lexer lexer = new Lexer(source);
+        Token[] tokens = lexer.tokenize();
+
+        // 语法分析
+        Program program = Parser.parseTokens(tokens, tokens.length);
+        if (program == null) {
+            println("Error: Parsing failed");
+            return "";
+        }
+
+        // IR代码生成
+        IRGenerator generator = new IRGenerator();
+        String ir = generator.generate(program);
+
+        return ir;
+    }
+}
