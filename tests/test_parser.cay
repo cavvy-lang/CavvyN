@@ -13,12 +13,12 @@ public class ParserTests {
     private static int testsFailed;
 
     private static void pass(String testName) {
-        println("  PASS: " + testName);
+        println("  PASS: " + String.valueOf(testName));
         testsPassed = testsPassed + 1;
     }
 
     private static void fail(String testName, String msg) {
-        println("  FAIL: " + testName + " - " + msg);
+        println("  FAIL: " + String.valueOf(testName)+ " - " + msg);
         testsFailed = testsFailed + 1;
     }
 
@@ -26,7 +26,7 @@ public class ParserTests {
         if (expected == actual) {
             pass(testName);
         } else {
-            fail(testName, "expected " + expected + ", got " + actual);
+            fail(testName, "expected " + String.valueOf(expected)+ ", got " + actual);
         }
     }
 
@@ -34,7 +34,7 @@ public class ParserTests {
         if (expected.equals(actual)) {
             pass(testName);
         } else {
-            fail(testName, "expected \"" + expected + "\", got \"" + actual + "\"");
+            fail(testName, "expected \"" + String.valueOf(expected)+ "\", got \"" + String.valueOf(actual)+ "\"");
         }
     }
 
@@ -83,7 +83,7 @@ public class ParserTests {
         testParseStringLiteral();
 
         println("");
-        println("=== Results: " + testsPassed + " passed, " + testsFailed + " failed ===");
+        println("=== Results: " + String.valueOf(testsPassed)+ " passed, " + String.valueOf(testsFailed) + " failed ===");
 
         if (testsFailed > 0) {
             int x = 1;

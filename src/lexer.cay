@@ -469,6 +469,7 @@ public class Lexer {
         }
         
         // 未知字符，跳过并继续
+        this.advance();
         return this.nextToken();
     }
     

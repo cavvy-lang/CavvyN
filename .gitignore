@@ -4,3 +4,6 @@ test/
 target/
 *.exe
 *.ll
+*.pdb
+*.obj
+*.ll

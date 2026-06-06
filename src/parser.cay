@@ -23,13 +23,13 @@ public class Parser {
         Program program = new Program();
         
         while (!this.isAtEnd()) {
-            // println("DEBUG Parser: in loop, pos=" + this.pos);
+            // println("DEBUG Parser: in loop, pos=" + String.valueOf(this.pos));
             Token tok = this.currentToken();
             if (tok == null) {
                 // println("DEBUG Parser: token is null, breaking");
                 break;
             }
-            // println("DEBUG Parser: token type=" + tok.type);
+            // println("DEBUG Parser: token type=" + String.valueOf(tok.type));
             if (tok.type == TokenType.CLASS || tok.type == TokenType.PUBLIC) {
                 // println("DEBUG Parser: parsing class...");
                 ClassDecl classDecl = this.parseClass();

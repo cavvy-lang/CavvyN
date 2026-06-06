@@ -30,7 +30,7 @@ public class main {
         }
 
         if (!File.exists(inputFile)) {
-            println("Error: Input file not found: " + inputFile);
+            println("Error: Input file not found: " + String.valueOf(inputFile));
             return;
         }
 
@@ -50,12 +50,12 @@ public class main {
 
         bool written = File.writeAllText(outputFile, ir);
         if (!written) {
-            println("Error: Failed to write output file: " + outputFile);
+            println("Error: Failed to write output file: " + String.valueOf(outputFile));
             return;
         }
 
         println("Compilation successful!");
-        println("Input:  " + inputFile);
-        println("Output: " + outputFile);
+        println("Input:  " + String.valueOf(inputFile));
+        println("Output: " + String.valueOf(outputFile));
     }
 }

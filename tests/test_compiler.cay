@@ -16,12 +16,12 @@ public class CompilerTests {
     private static int testsFailed;
 
     private static void pass(String testName) {
-        println("  PASS: " + testName);
+        println("  PASS: " + String.valueOf(testName));
         testsPassed = testsPassed + 1;
     }
 
     private static void fail(String testName, String msg) {
-        println("  FAIL: " + testName + " - " + msg);
+        println("  FAIL: " + String.valueOf(testName)+ " - " + msg);
         testsFailed = testsFailed + 1;
     }
 
@@ -47,7 +47,7 @@ public class CompilerTests {
             i = i + 1;
         }
 
-        fail(testName, "output does not contain: " + needle);
+        fail(testName, "output does not contain: " + String.valueOf(needle));
     }
 
     // 编译 Cavvy 源码 → LLVM IR 字符串
@@ -82,7 +82,7 @@ public class CompilerTests {
         testCompileIfElse();
 
         println("");
-        println("=== Results: " + testsPassed + " passed, " + testsFailed + " failed ===");
+        println("=== Results: " + String.valueOf(testsPassed)+ " passed, " + String.valueOf(testsFailed) + " failed ===");
 
         if (testsFailed > 0) {
             // exit(1) 表示失败

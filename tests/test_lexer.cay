@@ -12,32 +12,32 @@ public class LexerTests {
 
     private static void assertEqual(String testName, int expected, int actual) {
         if (expected != actual) {
-            println("  FAIL: " + testName);
-            println("    expected: " + expected + ", got: " + actual);
+            println("  FAIL: " + String.valueOf(testName));
+            println("    expected: " + String.valueOf(expected)+ ", got: " + actual);
             testsFailed = testsFailed + 1;
         } else {
-            println("  PASS: " + testName + " (type=" + actual + ")");
+            println("  PASS: " + String.valueOf(testName)+ " (type=" + actual + ")");
             testsPassed = testsPassed + 1;
         }
     }
 
     private static void assertTokenText(String testName, String expected, Token tok) {
         if (!expected.equals(tok.text)) {
-            println("  FAIL: " + testName);
-            println("    expected text: " + expected + ", got: " + tok.text);
+            println("  FAIL: " + String.valueOf(testName));
+            println("    expected text: " + String.valueOf(expected)+ ", got: " + tok.text);
             testsFailed = testsFailed + 1;
         } else {
-            println("  PASS: " + testName + " (text=" + tok.text + ")");
+            println("  PASS: " + String.valueOf(testName)+ " (text=" + tok.text + ")");
             testsPassed = testsPassed + 1;
         }
     }
 
     private static void assertBool(String testName, boolean condition, String msg) {
         if (condition) {
-            println("  PASS: " + testName);
+            println("  PASS: " + String.valueOf(testName));
             testsPassed = testsPassed + 1;
         } else {
-            println("  FAIL: " + testName + " - " + msg);
+            println("  FAIL: " + String.valueOf(testName)+ " - " + msg);
             testsFailed = testsFailed + 1;
         }
     }
@@ -53,12 +53,12 @@ public class LexerTests {
         // 直接构造 Token 诊断：验证构造函是否正确存储 intValue
         println("Test: Direct Token Constructor");
         Token dt = new Token(TokenType.INT, 42, new SourceLocation(1, 1));
-        println("  Direct Token: type=" + dt.type + ", intValue=" + dt.intValue);
+        println("  Direct Token: type=" + String.valueOf(dt.type)+ ", intValue=" + String.valueOf(dt.intValue));
         if (dt.intValue == 42) {
             println("  PASS: constructor stores intValue correctly");
             testsPassed = testsPassed + 1;
         } else {
-            println("  FAIL: intValue is " + dt.intValue + ", expected 42");
+            println("  FAIL: intValue is " + String.valueOf(dt.intValue)+ ", expected 42");
             testsFailed = testsFailed + 1;
         }
         println("");
@@ -73,7 +73,7 @@ public class LexerTests {
         testNewlineTracking();
 
         println("");
-        println("=== Results: " + testsPassed + " passed, " + testsFailed + " failed ===");
+        println("=== Results: " + String.valueOf(testsPassed)+ " passed, " + String.valueOf(testsFailed) + " failed ===");
 
         if (testsFailed > 0) {
             // exit(1) 表示失败

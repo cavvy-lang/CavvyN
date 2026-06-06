@@ -96,7 +96,7 @@ public class IRGenerator {
             this.emitLine("define i32 @main() {");
             this.indent = this.indent + 1;
             this.emitLine("entry:");
-            this.emitLine("  call void @" + mainClass + ".main()");
+            this.emitLine("  call void @" + String.valueOf(mainClass)+ ".main()");
             this.emitLine("  ret i32 0");
             this.indent = this.indent - 1;
             this.emitLine("}");
@@ -119,9 +119,15 @@ public class IRGenerator {
                 pos = pos + 1;
             }
             
-            // 分割并插入全局字符串
+            // 分割并插入全局字符串（确保边界安全）
+            if (pos > fullOutput.length()) {
+                pos = fullOutput.length();
+            }
             String before = fullOutput.substring(0, pos);
-            String after = fullOutput.substring(pos, fullOutput.length());
+            String after = "";
+            if (pos < fullOutput.length()) {
+                after = fullOutput.substring(pos, fullOutput.length());
+            }
             return before + globals + after;
         }
         
@@ -366,7 +372,7 @@ public class IRGenerator {
     
     // 生成方法
     private void generateMethod(String className, MethodDecl method) {
-        String fnName = className + "." + method.name;
+        String fnName = className + "." + String.valueOf(method.name);
         this.currentFunction = fnName;
         
         // 重置计数器
@@ -409,8 +415,8 @@ public class IRGenerator {
         while (i < method.paramCount) {
             ParameterInfo param = method.params[i];
             String paramType = this.typeToLLVM(param.paramType);
-            this.emitLine("  %" + param.name + " = alloca " + paramType);
-            this.emitLine("  store " + paramType + " %" + className + "." + param.name + ", " + paramType + "* %" + param.name);
+            this.emitLine("  %" + String.valueOf(param.name)+ " = alloca " + paramType);
+            this.emitLine("  store " + String.valueOf(paramType)+ " %" + className + "." + String.valueOf(param.name)+ ", " + paramType + "* %" + String.valueOf(param.name));
             this.setVarType(param.name, paramType);
             i = i + 1;
         }
@@ -459,13 +465,13 @@ public class IRGenerator {
     // 生成变量声明
     private void generateVarDecl(VarDecl varDecl) {
         String varType = this.typeToLLVM(varDecl.varType);
-        this.emitLine("  %" + varDecl.name + " = alloca " + varType);
+        this.emitLine("  %" + String.valueOf(varDecl.name)+ " = alloca " + varType);
         this.setVarType(varDecl.name, varType);
         
         if (varDecl.initializer != null) {
             String value = this.generateExpression(varDecl.initializer);
             String val = this.parseValue(value);
-            this.emitLine("  store " + varType + " " + val + ", " + varType + "* %" + varDecl.name);
+            this.emitLine("  store " + String.valueOf(varType)+ " " + val + ", " + String.valueOf(varType)+ "* %" + varDecl.name);
         }
     }
     
@@ -475,7 +481,7 @@ public class IRGenerator {
             String value = this.generateExpression(returnStmt.value);
             String val = this.parseValue(value);
             String type = this.parseType(value);
-            this.emitLine("  ret " + type + " " + val);
+            this.emitLine("  ret " + String.valueOf(type)+ " " + val);
         } else {
             this.emitLine("  ret void");
         }
@@ -490,24 +496,24 @@ public class IRGenerator {
         String cond = this.generateExpression(ifStmt.condition);
         String condVal = this.parseValue(cond);
         String condReg = this.newTemp();
-        this.emitLine("  " + condReg + " = icmp ne i1 " + condVal + ", 0");
+        this.emitLine("  " + String.valueOf(condReg)+ " = icmp ne i1 " + condVal + ", 0");
         
         if (ifStmt.elseBranch != null) {
-            this.emitLine("  br i1 " + condReg + ", label %" + thenLabel + ", label %" + elseLabel);
+            this.emitLine("  br i1 " + String.valueOf(condReg)+ ", label %" + thenLabel + ", label %" + String.valueOf(elseLabel));
         } else {
-            this.emitLine("  br i1 " + condReg + ", label %" + thenLabel + ", label %" + mergeLabel);
+            this.emitLine("  br i1 " + String.valueOf(condReg)+ ", label %" + thenLabel + ", label %" + String.valueOf(mergeLabel));
         }
         
         // then块
         this.emitLine(thenLabel + ":");
         this.generateStatement(ifStmt.thenBranch);
-        this.emitLine("  br label %" + mergeLabel);
+        this.emitLine("  br label %" + String.valueOf(mergeLabel));
         
         // else块
         if (ifStmt.elseBranch != null) {
             this.emitLine(elseLabel + ":");
             this.generateStatement(ifStmt.elseBranch);
-            this.emitLine("  br label %" + mergeLabel);
+            this.emitLine("  br label %" + String.valueOf(mergeLabel));
         }
         
         // merge块
@@ -520,20 +526,20 @@ public class IRGenerator {
         String bodyLabel = this.newLabel("while.body");
         String endLabel = this.newLabel("while.end");
         
-        this.emitLine("  br label %" + condLabel);
+        this.emitLine("  br label %" + String.valueOf(condLabel));
         
         // 条件块
         this.emitLine(condLabel + ":");
         String cond = this.generateExpression(whileStmt.condition);
         String condVal = this.parseValue(cond);
         String condReg = this.newTemp();
-        this.emitLine("  " + condReg + " = icmp ne i1 " + condVal + ", 0");
-        this.emitLine("  br i1 " + condReg + ", label %" + bodyLabel + ", label %" + endLabel);
+        this.emitLine("  " + String.valueOf(condReg)+ " = icmp ne i1 " + condVal + ", 0");
+        this.emitLine("  br i1 " + String.valueOf(condReg)+ ", label %" + bodyLabel + ", label %" + String.valueOf(endLabel));
         
         // 循环体
         this.emitLine(bodyLabel + ":");
         this.generateStatement(whileStmt.body);
-        this.emitLine("  br label %" + condLabel);
+        this.emitLine("  br label %" + String.valueOf(condLabel));
         
         // 结束块
         this.emitLine(endLabel + ":");
@@ -560,17 +566,17 @@ public class IRGenerator {
     // 生成字面量
     private String generateLiteral(LiteralValue lit) {
         if (lit.literalType == LiteralValue.INT) {
-            return "i64 " + lit.intValue;
+            return "i64 " + String.valueOf(lit.intValue);
         } else if (lit.literalType == LiteralValue.FLOAT) {
-            return "double " + lit.floatValue;
+            return "double " + String.valueOf(lit.floatValue);
         } else if (lit.literalType == LiteralValue.BOOL) {
             return "i1 " + (lit.boolValue ? 1 : 0);
         } else if (lit.literalType == LiteralValue.STRING) {
             String globalName = this.getOrCreateStringConstant(lit.stringValue);
             String temp = this.newTemp();
             int len = lit.stringValue.length() + 1;
-            this.emitLine("  " + temp + " = getelementptr [" + len + " x i8], [" + len + " x i8]* " + globalName + ", i64 0, i64 0");
-            return "i8* " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = getelementptr [" + len + " x i8], [" + String.valueOf(len)+ " x i8]* " + globalName + ", i64 0, i64 0");
+            return "i8* " + String.valueOf(temp);
         } else if (lit.literalType == LiteralValue.CHAR) {
             return "i8 " + (int)lit.charValue;
         } else if (lit.literalType == LiteralValue.NULL) {
@@ -583,8 +589,8 @@ public class IRGenerator {
     private String generateIdentifier(String name) {
         String temp = this.newTemp();
         String varType = this.getVarType(name);
-        this.emitLine("  " + temp + " = load " + varType + ", " + varType + "* %" + name + ", align 8");
-        return varType + " " + temp;
+        this.emitLine("  " + String.valueOf(temp)+ " = load " + varType + ", " + String.valueOf(varType)+ "* %" + name + ", align 8");
+        return varType + " " + String.valueOf(temp);
     }
     
     // 生成二元表达式
@@ -602,112 +608,112 @@ public class IRGenerator {
         if (bin.op == BinaryOp.ADD) {
             // 字符串拼接
             if (leftType.equals("i8*") && rightType.equals("i8*")) {
-                this.emitLine("  " + temp + " = call i8* @__eol_string_concat(i8* " + leftVal + ", i8* " + rightVal + ")");
-                return "i8* " + temp;
+                this.emitLine("  " + String.valueOf(temp)+ " = call i8* @__eol_string_concat(i8* " + leftVal + ", i8* " + String.valueOf(rightVal)+ ")");
+                return "i8* " + String.valueOf(temp);
             } else if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = add " + leftType + " " + leftVal + ", " + rightVal);
-                return leftType + " " + temp;
+                this.emitLine("  " + String.valueOf(temp)+ " = add " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+                return leftType + " " + String.valueOf(temp);
             } else {
-                this.emitLine("  " + temp + " = fadd " + leftType + " " + leftVal + ", " + rightVal);
-                return leftType + " " + temp;
+                this.emitLine("  " + String.valueOf(temp)+ " = fadd " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+                return leftType + " " + String.valueOf(temp);
             }
         } else if (bin.op == BinaryOp.SUB) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = sub " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = sub " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = fsub " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fsub " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return leftType + " " + temp;
+            return leftType + " " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.MUL) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = mul " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = mul " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = fmul " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fmul " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return leftType + " " + temp;
+            return leftType + " " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.DIV) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = sdiv " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = sdiv " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = fdiv " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fdiv " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return leftType + " " + temp;
+            return leftType + " " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.MOD) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = srem " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = srem " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = frem " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = frem " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return leftType + " " + temp;
+            return leftType + " " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.EQ) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = icmp eq " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = icmp eq " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = fcmp oeq " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fcmp oeq " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return "i1 " + temp;
+            return "i1 " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.NE) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = icmp ne " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = icmp ne " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = fcmp one " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fcmp one " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return "i1 " + temp;
+            return "i1 " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.LT) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = icmp slt " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = icmp slt " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = fcmp olt " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fcmp olt " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return "i1 " + temp;
+            return "i1 " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.LE) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = icmp sle " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = icmp sle " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = fcmp ole " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fcmp ole " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return "i1 " + temp;
+            return "i1 " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.GT) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = icmp sgt " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = icmp sgt " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = fcmp ogt " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fcmp ogt " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return "i1 " + temp;
+            return "i1 " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.GE) {
             if (leftType.startsWith("i")) {
-                this.emitLine("  " + temp + " = icmp sge " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = icmp sge " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             } else {
-                this.emitLine("  " + temp + " = fcmp oge " + leftType + " " + leftVal + ", " + rightVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fcmp oge " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
             }
-            return "i1 " + temp;
+            return "i1 " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.AND) {
-            this.emitLine("  " + temp + " = and " + leftType + " " + leftVal + ", " + rightVal);
-            return "i1 " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = and " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+            return "i1 " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.OR) {
-            this.emitLine("  " + temp + " = or " + leftType + " " + leftVal + ", " + rightVal);
-            return "i1 " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = or " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+            return "i1 " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.BIT_AND) {
-            this.emitLine("  " + temp + " = and " + leftType + " " + leftVal + ", " + rightVal);
-            return leftType + " " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = and " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+            return leftType + " " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.BIT_OR) {
-            this.emitLine("  " + temp + " = or " + leftType + " " + leftVal + ", " + rightVal);
-            return leftType + " " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = or " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+            return leftType + " " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.BIT_XOR) {
-            this.emitLine("  " + temp + " = xor " + leftType + " " + leftVal + ", " + rightVal);
-            return leftType + " " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = xor " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+            return leftType + " " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.SHL) {
-            this.emitLine("  " + temp + " = shl " + leftType + " " + leftVal + ", " + rightVal);
-            return leftType + " " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = shl " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+            return leftType + " " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.SHR) {
-            this.emitLine("  " + temp + " = ashr " + leftType + " " + leftVal + ", " + rightVal);
-            return leftType + " " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = ashr " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+            return leftType + " " + String.valueOf(temp);
         } else if (bin.op == BinaryOp.UNSIGNED_SHR) {
-            this.emitLine("  " + temp + " = lshr " + leftType + " " + leftVal + ", " + rightVal);
-            return leftType + " " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = lshr " + leftType + " " + String.valueOf(leftVal)+ ", " + rightVal);
+            return leftType + " " + String.valueOf(temp);
         }
         
-        return "i64 " + temp;
+        return "i64 " + String.valueOf(temp);
     }
     
     // 生成一元表达式
@@ -719,20 +725,20 @@ public class IRGenerator {
         
         if (unary.op == UnaryOp.NEG) {
             if (opType.startsWith("i")) {
-                this.emitLine("  " + temp + " = sub " + opType + " 0, " + opVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = sub " + opType + " 0, " + String.valueOf(opVal));
             } else {
-                this.emitLine("  " + temp + " = fneg " + opType + " " + opVal);
+                this.emitLine("  " + String.valueOf(temp)+ " = fneg " + opType + " " + String.valueOf(opVal));
             }
-            return opType + " " + temp;
+            return opType + " " + String.valueOf(temp);
         } else if (unary.op == UnaryOp.NOT) {
-            this.emitLine("  " + temp + " = xor " + opType + " " + opVal + ", 1");
-            return "i1 " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = xor " + opType + " " + String.valueOf(opVal)+ ", 1");
+            return "i1 " + String.valueOf(temp);
         } else if (unary.op == UnaryOp.BIT_NOT) {
-            this.emitLine("  " + temp + " = xor " + opType + " " + opVal + ", -1");
-            return opType + " " + temp;
+            this.emitLine("  " + String.valueOf(temp)+ " = xor " + opType + " " + String.valueOf(opVal)+ ", -1");
+            return opType + " " + String.valueOf(temp);
         }
         
-        return "i64 " + temp;
+        return "i64 " + String.valueOf(temp);
     }
     
     // 生成函数调用
@@ -754,7 +760,7 @@ public class IRGenerator {
         } else if (call.callee.exprType == ExprType.MEMBER_ACCESS) {
             MemberAccessExpr member = call.callee.memberAccess;
             if (member.object.exprType == ExprType.IDENTIFIER) {
-                fnName = member.object.identifier + "." + member.member;
+                fnName = member.object.identifier + "." + String.valueOf(member.member);
             }
         }
         
@@ -771,8 +777,8 @@ public class IRGenerator {
         }
         
         String temp = this.newTemp();
-        this.emitLine("  " + temp + " = call i64 @" + fnName + "(" + argsBuilder.toString() + ")");
-        return "i64 " + temp;
+        this.emitLine("  " + String.valueOf(temp)+ " = call i64 @" + fnName + "(" + argsBuilder.toString() + ")");
+        return "i64 " + String.valueOf(temp);
     }
     
     // 生成print调用
@@ -795,9 +801,9 @@ public class IRGenerator {
             String strPtr = this.newTemp();
             String fmtPtr = this.newTemp();
             
-            this.emitLine("  " + strPtr + " = getelementptr [" + len + " x i8], [" + len + " x i8]* " + globalName + ", i64 0, i64 0");
-            this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
-            this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i8* " + strPtr + ")");
+            this.emitLine("  " + String.valueOf(strPtr)+ " = getelementptr [" + len + " x i8], [" + String.valueOf(len)+ " x i8]* " + globalName + ", i64 0, i64 0");
+            this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+            this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", i8* " + strPtr + ")");
         } else if (firstArg.exprType == ExprType.LITERAL && firstArg.literal.literalType == LiteralValue.INT) {
             // 整数
             String value = this.generateExpression(firstArg);
@@ -807,8 +813,8 @@ public class IRGenerator {
             int fmtLen = fmtStr.length() + 1;
             
             String fmtPtr = this.newTemp();
-            this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
-            this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i64 " + val + ")");
+            this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+            this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", i64 " + val + ")");
         } else {
             // 通用表达式
             String value = this.generateExpression(firstArg);
@@ -820,22 +826,22 @@ public class IRGenerator {
                 String fmtName = this.getOrCreateStringConstant(fmtStr);
                 int fmtLen = fmtStr.length() + 1;
                 String fmtPtr = this.newTemp();
-                this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
-                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i8* " + val + ")");
+                this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", i8* " + val + ")");
             } else if (type.startsWith("i")) {
             String fmtStr = newline ? "%ld\n" : "%ld";
                 String fmtName = this.getOrCreateStringConstant(fmtStr);
                 int fmtLen = fmtStr.length() + 1;
                 String fmtPtr = this.newTemp();
-                this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
-                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", i64 " + val + ")");
+                this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", i64 " + val + ")");
             } else if (type.equals("double") || type.equals("float")) {
                 String fmtStr = newline ? "%f\n" : "%f";
                 String fmtName = this.getOrCreateStringConstant(fmtStr);
                 int fmtLen = fmtStr.length() + 1;
                 String fmtPtr = this.newTemp();
-                this.emitLine("  " + fmtPtr + " = getelementptr [" + fmtLen + " x i8], [" + fmtLen + " x i8]* " + fmtName + ", i64 0, i64 0");
-                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + fmtPtr + ", double " + val + ")");
+                this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", double " + val + ")");
             }
         }
         
@@ -850,7 +856,7 @@ public class IRGenerator {
         if (assign.target.exprType == ExprType.IDENTIFIER) {
             String name = assign.target.identifier;
             String varType = this.getVarType(name);
-            this.emitLine("  store " + varType + " " + val + ", " + varType + "* %" + name);
+            this.emitLine("  store " + String.valueOf(varType)+ " " + val + ", " + String.valueOf(varType)+ "* %" + name);
             return value;
         }
         

@@ -43,33 +43,33 @@ public class main {
         }
 
         if (!File.exists(inputFile)) {
-            println("Error: Input file not found: " + inputFile);
+            println("Error: Input file not found: " + String.valueOf(inputFile));
             return;
         }
 
         println("IR to EXE Compiler");
-        println("Input:  " + inputFile);
-        println("Output: " + outputFile);
+        println("Input:  " + String.valueOf(inputFile));
+        println("Output: " + String.valueOf(outputFile));
         println("");
 
         // 构建 clang 命令
         // 使用 MinGW-w64 target，-fuse-ld=lld 自动链接
-        String cmd = "clang \"" + inputFile + "\" -o \"" + outputFile + "\"";
+        String cmd = "clang \"" + String.valueOf(inputFile)+ "\" -o \"" + String.valueOf(outputFile)+ "\"";
         cmd = cmd + " -target x86_64-w64-mingw32";
         cmd = cmd + " -O2";
         cmd = cmd + " -Wno-override-module";
         cmd = cmd + " -fuse-ld=lld";
 
-        println("[I] Running: " + cmd);
+        println("[I] Running: " + String.valueOf(cmd));
 
         int result = system(cmd);
         if (result != 0) {
-            println("Error: clang compilation failed (exit code: " + result + ")");
+            println("Error: clang compilation failed (exit code: " + String.valueOf(result)+ ")");
             return;
         }
 
         println("");
         println("[+] Compilation successful!");
-        println("Generated: " + outputFile);
+        println("Generated: " + String.valueOf(outputFile));
     }
 }

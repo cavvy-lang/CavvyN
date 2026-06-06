@@ -43,13 +43,13 @@ public class main {
         }
 
         if (!File.exists(inputFile)) {
-            println("Error: Input file not found: " + inputFile);
+            println("Error: Input file not found: " + String.valueOf(inputFile));
             return;
         }
 
         println("Cavvy Compiler");
-        println("Source: " + inputFile);
-        println("Output: " + outputFile);
+        println("Source: " + String.valueOf(inputFile));
+        println("Output: " + String.valueOf(outputFile));
         println("");
 
         // === Stage 1: EOL → IR ===
@@ -80,7 +80,7 @@ public class main {
         // === Stage 2: IR → EXE ===
         println("");
         println("[2] IR → EXE compilation...");
-        String cmd = "clang \"" + irFile + "\" -o \"" + outputFile + "\"";
+        String cmd = "clang \"" + String.valueOf(irFile)+ "\" -o \"" + String.valueOf(outputFile)+ "\"";
         cmd = cmd + " -target x86_64-w64-mingw32";
         cmd = cmd + " -O2";
         cmd = cmd + " -Wno-override-module";
@@ -93,14 +93,14 @@ public class main {
         // 暂时保留 IR 文件供调试
 
         if (result != 0) {
-            println("  [-] IR→EXE compilation failed (exit code: " + result + ")");
-            println("  [I] IR file preserved: " + irFile);
+            println("  [-] IR→EXE compilation failed (exit code: " + String.valueOf(result)+ ")");
+            println("  [I] IR file preserved: " + String.valueOf(irFile));
             return;
         }
 
         println("  [+] IR→EXE completed");
         println("");
         println("[+] Compilation successful!");
-        println("Generated: " + outputFile);
+        println("Generated: " + String.valueOf(outputFile));
     }
 }
