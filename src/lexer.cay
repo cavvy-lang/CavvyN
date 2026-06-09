@@ -352,10 +352,8 @@ public class Lexer {
         
         this.advance();
         this.advance(); // 跳过结尾的 '
-        
-        String s = "";
-        s = s + c;
-        return new Token(TokenType.CHAR_LITERAL, s, loc);
+
+        return new Token(TokenType.CHAR_LITERAL, c, loc, true);
     }
     
     // 获取下一个token

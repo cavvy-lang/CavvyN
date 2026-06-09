@@ -26,7 +26,7 @@ public class ParserTests {
         if (expected == actual) {
             pass(testName);
         } else {
-            fail(testName, "expected " + String.valueOf(expected)+ ", got " + actual);
+            fail(testName, "expected " + String.valueOf(expected)+ ", got " + String.valueOf(actual));
         }
     }
 

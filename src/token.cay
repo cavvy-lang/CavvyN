@@ -107,6 +107,7 @@ public class Token {
     public String text;        // 标识符名称或字符串内容
     public long intValue;      // 整数值
     public double floatValue;  // 浮点值
+    public char charValue;     // 字符值
     public SourceLocation loc;
     
     // 用于标识符和字符串字面量
@@ -133,6 +134,13 @@ public class Token {
     // 用于其他token
     public Token(int type, SourceLocation loc) {
         this.type = type;
+        this.loc = loc;
+    }
+
+    // 用于字符字面量
+    public Token(int type, char _charValue, SourceLocation loc, boolean isChar) {
+        this.type = type;
+        this.charValue = _charValue;
         this.loc = loc;
     }
     

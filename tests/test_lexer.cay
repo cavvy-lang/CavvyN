@@ -13,10 +13,10 @@ public class LexerTests {
     private static void assertEqual(String testName, int expected, int actual) {
         if (expected != actual) {
             println("  FAIL: " + String.valueOf(testName));
-            println("    expected: " + String.valueOf(expected)+ ", got: " + actual);
+            println("    expected: " + String.valueOf(expected)+ ", got: " + String.valueOf(actual));
             testsFailed = testsFailed + 1;
         } else {
-            println("  PASS: " + String.valueOf(testName)+ " (type=" + actual + ")");
+            println("  PASS: " + String.valueOf(testName)+ " (type=" + String.valueOf(actual) + ")");
             testsPassed = testsPassed + 1;
         }
     }
@@ -27,7 +27,7 @@ public class LexerTests {
             println("    expected text: " + String.valueOf(expected)+ ", got: " + tok.text);
             testsFailed = testsFailed + 1;
         } else {
-            println("  PASS: " + String.valueOf(testName)+ " (text=" + tok.text + ")");
+            println("  PASS: " + String.valueOf(testName)+ " (text=" + String.valueOf(tok.text) + ")");
             testsPassed = testsPassed + 1;
         }
     }

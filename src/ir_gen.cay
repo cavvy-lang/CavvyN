@@ -570,15 +570,15 @@ public class IRGenerator {
         } else if (lit.literalType == LiteralValue.FLOAT) {
             return "double " + String.valueOf(lit.floatValue);
         } else if (lit.literalType == LiteralValue.BOOL) {
-            return "i1 " + (lit.boolValue ? 1 : 0);
+            return "i1 " + (String)(lit.boolValue ? "1" : "0");
         } else if (lit.literalType == LiteralValue.STRING) {
             String globalName = this.getOrCreateStringConstant(lit.stringValue);
             String temp = this.newTemp();
             int len = lit.stringValue.length() + 1;
-            this.emitLine("  " + String.valueOf(temp)+ " = getelementptr [" + len + " x i8], [" + String.valueOf(len)+ " x i8]* " + globalName + ", i64 0, i64 0");
+            this.emitLine("  " + String.valueOf(temp)+ " = getelementptr [" + (String)len + " x i8], [" + String.valueOf(len)+ " x i8]* " + globalName + ", i64 0, i64 0");
             return "i8* " + String.valueOf(temp);
         } else if (lit.literalType == LiteralValue.CHAR) {
-            return "i8 " + (int)lit.charValue;
+            return "i8 " + (String)lit.charValue;
         } else if (lit.literalType == LiteralValue.NULL) {
             return "i64 0";
         }
@@ -801,8 +801,8 @@ public class IRGenerator {
             String strPtr = this.newTemp();
             String fmtPtr = this.newTemp();
             
-            this.emitLine("  " + String.valueOf(strPtr)+ " = getelementptr [" + len + " x i8], [" + String.valueOf(len)+ " x i8]* " + globalName + ", i64 0, i64 0");
-            this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+            this.emitLine("  " + String.valueOf(strPtr)+ " = getelementptr [" + (String)len + " x i8], [" + String.valueOf(len)+ " x i8]* " + globalName + ", i64 0, i64 0");
+            this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + (String)fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
             this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", i8* " + strPtr + ")");
         } else if (firstArg.exprType == ExprType.LITERAL && firstArg.literal.literalType == LiteralValue.INT) {
             // 整数
@@ -813,7 +813,7 @@ public class IRGenerator {
             int fmtLen = fmtStr.length() + 1;
             
             String fmtPtr = this.newTemp();
-            this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+            this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + (String)fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
             this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", i64 " + val + ")");
         } else {
             // 通用表达式
@@ -826,21 +826,21 @@ public class IRGenerator {
                 String fmtName = this.getOrCreateStringConstant(fmtStr);
                 int fmtLen = fmtStr.length() + 1;
                 String fmtPtr = this.newTemp();
-                this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
-                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", i8* " + val + ")");
+                this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + (String)fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+                this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", i8* " + (String)val + ")");
             } else if (type.startsWith("i")) {
             String fmtStr = newline ? "%ld\n" : "%ld";
                 String fmtName = this.getOrCreateStringConstant(fmtStr);
                 int fmtLen = fmtStr.length() + 1;
                 String fmtPtr = this.newTemp();
-                this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+                this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + (String)fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
                 this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", i64 " + val + ")");
             } else if (type.equals("double") || type.equals("float")) {
                 String fmtStr = newline ? "%f\n" : "%f";
                 String fmtName = this.getOrCreateStringConstant(fmtStr);
                 int fmtLen = fmtStr.length() + 1;
                 String fmtPtr = this.newTemp();
-                this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
+                this.emitLine("  " + String.valueOf(fmtPtr)+ " = getelementptr [" + (String)fmtLen + " x i8], [" + String.valueOf(fmtLen)+ " x i8]* " + fmtName + ", i64 0, i64 0");
                 this.emitLine("  call i32 (i8*, ...) @printf(i8* " + String.valueOf(fmtPtr)+ ", double " + val + ")");
             }
         }
